@@ -5,6 +5,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/netip"
@@ -13,10 +14,13 @@ import (
 	"time"
 
 	"github.com/Dhruvdubey17/SignalMap/server/internal/live"
+	"github.com/Dhruvdubey17/SignalMap/server/internal/reading"
 	"github.com/Dhruvdubey17/SignalMap/server/internal/speedtest"
 	"github.com/Dhruvdubey17/SignalMap/server/internal/spots"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+const maxBody = 4096
 
 type handlers struct {
 	pool  *pgxpool.Pool
@@ -31,9 +35,32 @@ func Routes(pool *pgxpool.Pool, tests *speedtest.Store, hub *live.Hub, wifi []ne
 	mux := http.NewServeMux()
 	tests.Register(mux)
 	hub.Register(mux)
+	mux.HandleFunc("POST /v1/readings", h.postReading)
 	mux.HandleFunc("GET /v1/spots", h.listSpots)
 	mux.HandleFunc("GET /healthz", h.healthz)
 	return mux
+}
+
+// postReading checks a reading against its token's speed test. The token is used up
+// whether the reading is accepted or not.
+func (h *handlers) postReading(w http.ResponseWriter, r *http.Request) {
+	var req reading.Request
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	// An address that doesn't parse gives the zero Addr, which no Wi-Fi range contains.
+	remote, _ := netip.ParseAddrPort(r.RemoteAddr)
+	_, reasons := reading.Check(req, h.tests.Claim(req.Token), remote.Addr(), h.wifi, time.Now().UTC())
+	if len(reasons) > 0 {
+		reject(w, r, reasons)
+		return
+	}
+}
+
+// reject answers 422 with every reason, and logs the reasons and the route only.
+func reject(w http.ResponseWriter, r *http.Request, reasons []string) {
+	slog.Info("reading rejected", "route", r.Pattern, "reasons", reasons)
+	writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "rejected", "reasons": reasons})
 }
 
 func (h *handlers) listSpots(w http.ResponseWriter, r *http.Request) {
@@ -100,6 +127,20 @@ func (h *handlers) healthz(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusOK)
+}
+
+// decodeJSON reads a JSON body of at most 4 KB into v, or answers 400 bad_json.
+// It reads the whole body first, since a decoder can stop before the limit.
+func decodeJSON(w http.ResponseWriter, r *http.Request, v any) bool {
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+	if err == nil {
+		err = json.Unmarshal(data, v)
+	}
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "bad_json")
+		return false
+	}
+	return true
 }
 
 func writeError(w http.ResponseWriter, status int, code string) {

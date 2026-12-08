@@ -319,9 +319,14 @@ func mbps(n int64, d time.Duration) float64 {
 	return float64(n) * 8 / d.Seconds() / 1e6
 }
 
-// decodeJSON reads a small JSON body into v, or answers 400 bad_json.
+// decodeJSON reads a JSON body of at most 4 KB into v, or answers 400 bad_json.
+// It reads the whole body first, since a decoder can stop before the limit.
 func decodeJSON(w http.ResponseWriter, r *http.Request, v any) bool {
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(v); err != nil {
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+	if err == nil {
+		err = json.Unmarshal(data, v)
+	}
+	if err != nil {
 		writeError(w, http.StatusBadRequest, "bad_json")
 		return false
 	}

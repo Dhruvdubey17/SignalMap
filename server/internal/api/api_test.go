@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -66,6 +67,32 @@ func TestBadQueryParametersAreBadRequests(t *testing.T) {
 		status, body := call(t, "GET", base+"/v1/spots?"+query, "")
 		if status != http.StatusBadRequest || !strings.Contains(body, `"bad_query"`) {
 			t.Errorf("GET /v1/spots?%s = %d %s, want 400 bad_query", query, status, body)
+		}
+	}
+}
+
+func TestOversizedJSONIsRejected(t *testing.T) {
+	base := downServer(t)
+	device := `"0b7e4c2a-5f1d-4c3e-9a8b-2d6f1e0c4b9a"`
+	status, body := call(t, "POST", base+"/v1/tests", `{"device_id":`+device+`}`)
+	if status != http.StatusCreated {
+		t.Fatalf("POST /v1/tests = %d %s, want 201", status, body)
+	}
+	var created struct{ Token string }
+	if err := json.Unmarshal([]byte(body), &created); err != nil {
+		t.Fatal(err)
+	}
+	padding := strings.Repeat(" ", 4096) // valid JSON, but the body is over 4 KB
+	for path, small := range map[string]string{
+		"/v1/tests":                             `{"device_id":` + device + `}`,
+		"/v1/tests/" + created.Token + "/proof": `{"sha256":"00"}`,
+		"/v1/readings":                          `{"token":"` + created.Token + `"}`,
+	} {
+		for _, sent := range []string{small + padding, small[:len(small)-1]} {
+			status, body := call(t, "POST", base+path, sent)
+			if status != http.StatusBadRequest || !strings.Contains(body, `"bad_json"`) {
+				t.Errorf("POST %s with %d bytes = %d %s, want 400 bad_json", path, len(sent), status, body)
+			}
 		}
 	}
 }
