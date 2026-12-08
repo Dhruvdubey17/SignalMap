@@ -12,6 +12,17 @@ export function connectLive(
     `${baseUrl.replace(/^http/, "ws")}/v1/live`,
   );
   socket.onmessage = (event) => {
-    onSpot(JSON.parse(event.data).spot);
+    const spot = spotIn(event.data);
+    if (spot) onSpot(spot);
   };
+}
+
+// A message that isn't a spot, or isn't JSON at all, gives null and is dropped.
+function spotIn(data: string): Spot | null {
+  try {
+    const message = JSON.parse(data);
+    return message?.type === "spot" && message.spot ? message.spot : null;
+  } catch {
+    return null;
+  }
 }

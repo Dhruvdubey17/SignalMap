@@ -45,3 +45,18 @@ test("a spot message is delivered", () => {
   latest().onmessage?.({ data: JSON.stringify({ type: "spot", spot }) });
   expect(onSpot).toHaveBeenCalledWith(spot);
 });
+
+test.each([
+  { what: "bad JSON", data: "{not json" },
+  { what: "an unknown type", data: JSON.stringify({ type: "hello", spot }) },
+  { what: "a spot message with no spot", data: '{"type":"spot"}' },
+  { what: "JSON null", data: "null" },
+])("$what is ignored", ({ data }) => {
+  const onSpot = jest.fn();
+  connectLive(FakeWebSocket, "http://server", onSpot);
+  latest().onopen?.();
+  latest().onmessage?.({ data });
+  latest().onmessage?.({ data: JSON.stringify({ type: "spot", spot }) });
+  expect(onSpot).toHaveBeenCalledTimes(1);
+  expect(onSpot).toHaveBeenCalledWith(spot);
+});
