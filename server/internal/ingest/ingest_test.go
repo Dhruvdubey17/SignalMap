@@ -1,0 +1,113 @@
+//go:build integration
+
+package ingest
+
+import (
+	"context"
+	"os"
+	"testing"
+	"time"
+	"uuid"
+
+	"github.com/Dhruvdubey17/SignalMap/server/internal/campus"
+	"github.com/Dhruvdubey17/SignalMap/server/internal/reading"
+	"github.com/Dhruvdubey17/SignalMap/server/internal/store"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// Points on the fixture campus in internal/campus/testdata.
+const (
+	northHallLon, northHallLat = -71.0885, 42.3385 // inside North Hall (way 101, 3 levels)
+	outdoorLon, outdoorLat     = -71.0870, 42.3380 // on campus, outside every building
+)
+
+var start = time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+
+// fixtureCampus gives a test database holding the fixture campus and no readings.
+func fixtureCampus(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	url := os.Getenv("SIGNALMAP_TEST_DATABASE_URL")
+	if url == "" {
+		t.Fatal("SIGNALMAP_TEST_DATABASE_URL is not set")
+	}
+	ctx := context.Background()
+	pool, err := store.Open(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if _, err := pool.Exec(ctx, `TRUNCATE readings, buildings, campus`); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile("../campus/testdata/campus.geojson")
+	if err != nil {
+		t.Fatal(err)
+	}
+	outline, err := campus.ParseOutline(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err = os.ReadFile("../campus/testdata/map.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	buildings, err := campus.ParseBuildings(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.LoadCampus(ctx, pool, outline, buildings, start); err != nil {
+		t.Fatal(err)
+	}
+	return pool
+}
+
+// honest is a reading from a fresh device at a point, on the given floor.
+func honest(lon, lat float64, floor *int) reading.Reading {
+	return reading.Reading{
+		DeviceID:     uuid.New(),
+		MeasuredAt:   start,
+		Lat:          lat,
+		Lon:          lon,
+		AccuracyM:    10,
+		Floor:        floor,
+		Platform:     "android",
+		DownloadMbps: 100,
+		UploadMbps:   50,
+		LatencyMs:    15,
+	}
+}
+
+func floor(n int) *int { return &n }
+
+// stored reads back where a saved reading was put.
+func stored(t *testing.T, pool *pgxpool.Pool, id int64) (building *int64, floor *int, cell [2]int) {
+	t.Helper()
+	err := pool.QueryRow(context.Background(), `SELECT building_id, floor, cell_x, cell_y FROM readings WHERE id = $1`, id).
+		Scan(&building, &floor, &cell[0], &cell[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return building, floor, cell
+}
+
+func TestAReadingInsideABuildingGetsItsBuildingFloorAndCell(t *testing.T) {
+	pool := fixtureCampus(t)
+	result, err := Save(context.Background(), pool, honest(northHallLon, northHallLat, floor(2)), start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Reasons != nil {
+		t.Fatalf("rejected: %v", result.Reasons)
+	}
+	building, gotFloor, cell := stored(t, pool, result.ReadingID)
+	if building == nil || *building != 101 {
+		t.Errorf("building = %v, want 101", building)
+	}
+	if gotFloor == nil || *gotFloor != 2 {
+		t.Errorf("floor = %v, want 2", gotFloor)
+	}
+	// The 25 m UTM zone 19N cell PostGIS gives for this point.
+	if cell != [2]int{13118, 187578} {
+		t.Errorf("cell = %v, want [13118 187578]", cell)
+	}
+}
