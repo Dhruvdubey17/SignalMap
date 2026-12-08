@@ -7,12 +7,14 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"net/netip"
 	"net/url"
 	"strconv"
 	"time"
 
+	"github.com/Dhruvdubey17/SignalMap/server/internal/ingest"
 	"github.com/Dhruvdubey17/SignalMap/server/internal/live"
 	"github.com/Dhruvdubey17/SignalMap/server/internal/reading"
 	"github.com/Dhruvdubey17/SignalMap/server/internal/speedtest"
@@ -50,11 +52,43 @@ func (h *handlers) postReading(w http.ResponseWriter, r *http.Request) {
 	}
 	// An address that doesn't parse gives the zero Addr, which no Wi-Fi range contains.
 	remote, _ := netip.ParseAddrPort(r.RemoteAddr)
-	_, reasons := reading.Check(req, h.tests.Claim(req.Token), remote.Addr(), h.wifi, time.Now().UTC())
+	now := time.Now().UTC()
+	checked, reasons := reading.Check(req, h.tests.Claim(req.Token), remote.Addr(), h.wifi, now)
 	if len(reasons) > 0 {
 		reject(w, r, reasons)
 		return
 	}
+	res, err := ingest.Save(r.Context(), h.pool, checked, now)
+	if err != nil {
+		slog.Error("save reading", "err", err)
+		writeError(w, http.StatusInternalServerError, "internal")
+		return
+	}
+	if res.RetryAfter > 0 {
+		slog.Info("reading rejected", "route", r.Pattern, "reasons", []string{"rate_limited"})
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{
+			"error": "rate_limited", "retry_after_s": int(math.Ceil(res.RetryAfter.Seconds())),
+		})
+		return
+	}
+	if len(res.Reasons) > 0 {
+		reject(w, r, res.Reasons)
+		return
+	}
+	// The spot is nil when every reading there is an outlier, so there is nothing new to show.
+	if res.Spot != nil {
+		if err := h.hub.Broadcast(*res.Spot); err != nil {
+			slog.Error("broadcast spot", "err", err) // the reading is saved, so still answer 201
+		}
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"reading_id":    res.ReadingID,
+		"download_mbps": checked.DownloadMbps,
+		"upload_mbps":   checked.UploadMbps,
+		"latency_ms":    checked.LatencyMs,
+		"outlier":       res.Outlier,
+		"spot":          res.Spot,
+	})
 }
 
 // reject answers 422 with every reason, and logs the reasons and the route only.
