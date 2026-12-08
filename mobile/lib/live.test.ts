@@ -1,5 +1,5 @@
 import type { Spot } from "./api";
-import { connectLive } from "./live";
+import { applySpot, connectLive } from "./live";
 
 const spot: Spot = {
   building_id: 24112361,
@@ -102,4 +102,18 @@ test.each([
   if (!drop) expect(close).toHaveBeenCalled();
   jest.advanceTimersByTime(60_000);
   expect(FakeSocket.opened).toHaveLength(1);
+});
+
+test("applySpot replaces the same spot and adds a different one", () => {
+  const newer = { ...spot, download_mbps: 280.1, readings: 15 };
+  const floorUp = { ...spot, floor: 3 };
+  const outdoors = { ...spot, building_id: null, building: null, floor: null };
+
+  const once = applySpot(new Map(), spot);
+  const replaced = applySpot(once, newer);
+  const all = applySpot(applySpot(replaced, floorUp), outdoors);
+
+  expect([...replaced.values()]).toEqual([newer]);
+  expect([...all.values()]).toEqual([newer, floorUp, outdoors]);
+  expect([...once.values()]).toEqual([spot]);
 });

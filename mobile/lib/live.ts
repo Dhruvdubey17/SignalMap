@@ -50,3 +50,12 @@ function spotIn(data: string): Spot | null {
     return null;
   }
 }
+
+// Gives back a new map, so React sees the change, with the spot at its building, floor and cell.
+export function applySpot(
+  spots: Map<string, Spot>,
+  spot: Spot,
+): Map<string, Spot> {
+  const key = `${spot.building_id}/${spot.floor}/${spot.cell[0]},${spot.cell[1]}`;
+  return new Map(spots).set(key, spot);
+}
