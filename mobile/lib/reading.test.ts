@@ -31,3 +31,12 @@ test("a reading on Wi-Fi becomes the request body with nothing rounded", () => {
     },
   });
 });
+
+test.each(["cellular", "none", "unknown", "ethernet"])(
+  "a reading on %s is refused as not_wifi",
+  (type) => {
+    expect(
+      buildReading({ ...input, network: { type, details: null } }),
+    ).toEqual({ ok: false, reason: "not_wifi" });
+  },
+);

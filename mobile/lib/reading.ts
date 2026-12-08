@@ -26,11 +26,12 @@ export type ReadingBody = {
   network: "wifi";
 };
 
-export function buildReading(input: ReadingInput): {
-  ok: true;
-  body: ReadingBody;
-} {
+export type BuildResult =
+  { ok: true; body: ReadingBody } | { ok: false; reason: "not_wifi" };
+
+export function buildReading(input: ReadingInput): BuildResult {
   const { location, network } = input;
+  if (network.type !== "wifi") return { ok: false, reason: "not_wifi" };
   return {
     ok: true,
     body: {
