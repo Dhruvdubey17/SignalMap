@@ -16,6 +16,9 @@ export function connectLive(
 
   function open() {
     const socket = new WebSocketClass(url);
+    socket.onopen = () => {
+      retryMs = FIRST_RETRY_MS;
+    };
     socket.onmessage = (event) => {
       const spot = spotIn(event.data);
       if (spot) onSpot(spot);

@@ -82,3 +82,11 @@ test("a lost connection is retried after 1, 2, 4 seconds and so on up to 30", ()
     expectReconnectAfter(seconds);
   }
 });
+
+test("the wait goes back to 1 second after a good connection", () => {
+  connectLive(FakeWebSocket, "http://server", jest.fn());
+  expectReconnectAfter(1);
+  expectReconnectAfter(2);
+  latest().onopen?.();
+  expectReconnectAfter(1);
+});
