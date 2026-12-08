@@ -1,5 +1,5 @@
-// Takes the server's base URL and a WebSocket class, and calls back with every spot
-// the server pushes on /v1/live.
+// Takes the server's base URL and a WebSocket class, calls back with every spot
+// the server pushes on /v1/live, and gives back a function that stops it.
 import type { Spot } from "./api";
 
 const FIRST_RETRY_MS = 1000;
@@ -9,13 +9,16 @@ export function connectLive(
   WebSocketClass: typeof WebSocket,
   baseUrl: string,
   onSpot: (spot: Spot) => void,
-): void {
+): () => void {
   // http becomes ws and https becomes wss.
   const url = `${baseUrl.replace(/^http/, "ws")}/v1/live`;
   let retryMs = FIRST_RETRY_MS;
+  let socket: WebSocket;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  let stopped = false;
 
   function open() {
-    const socket = new WebSocketClass(url);
+    socket = new WebSocketClass(url);
     socket.onopen = () => {
       retryMs = FIRST_RETRY_MS;
     };
@@ -24,12 +27,18 @@ export function connectLive(
       if (spot) onSpot(spot);
     };
     socket.onclose = () => {
-      setTimeout(open, retryMs);
+      if (stopped) return;
+      retry = setTimeout(open, retryMs);
       retryMs = Math.min(retryMs * 2, LONGEST_RETRY_MS);
     };
   }
 
   open();
+  return () => {
+    stopped = true;
+    clearTimeout(retry);
+    socket.close();
+  };
 }
 
 // A message that isn't a spot, or isn't JSON at all, gives null and is dropped.

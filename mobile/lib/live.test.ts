@@ -90,3 +90,16 @@ test("the wait goes back to 1 second after a good connection", () => {
   latest().onopen?.();
   expectReconnectAfter(1);
 });
+
+test.each([
+  { when: "while connected", drop: false },
+  { when: "while waiting to reconnect", drop: true },
+])("stopping $when closes the socket for good", ({ drop }) => {
+  const stop = connectLive(FakeWebSocket, "http://server", jest.fn());
+  const close = jest.spyOn(latest(), "close");
+  if (drop) latest().onclose?.();
+  stop();
+  if (!drop) expect(close).toHaveBeenCalled();
+  jest.advanceTimersByTime(60_000);
+  expect(FakeSocket.opened).toHaveLength(1);
+});
