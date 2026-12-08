@@ -45,6 +45,7 @@ func ParseBuildings(mapJSON []byte) ([]Building, error) {
 			nodes[e.ID] = [2]float64{e.Lon, e.Lat}
 		}
 	}
+	// shortcut: relation (multipolygon) buildings are skipped, upgrade if a large campus building turns out to be one.
 	var buildings []Building
 	for _, e := range file.Elements {
 		if e.Type != "way" || e.Tags["building"] == "" || !closed(e.Nodes) {

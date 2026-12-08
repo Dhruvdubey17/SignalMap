@@ -60,3 +60,13 @@ func TestAWayWithAMissingNodeIsSkipped(t *testing.T) {
 		}
 	}
 }
+
+func TestAMultipolygonBuildingIsSkipped(t *testing.T) {
+	buildings := fixtureBuildings(t)
+	// Relation 201 is the building; its outer way 107 carries no tags of its own.
+	for _, id := range []int64{201, 107} {
+		if b, ok := buildings[id]; ok {
+			t.Errorf("element %d became a building: %+v", id, b)
+		}
+	}
+}
