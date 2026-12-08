@@ -48,6 +48,10 @@ type session struct {
 
 	proofOK      bool
 	downloadMbps float64
+
+	uploadStarted bool
+	uploaded      bool
+	uploadMbps    float64
 }
 
 // NewStore returns an empty store that reads the time from now.
@@ -66,6 +70,7 @@ func (st *Store) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/tests/{token}/ping", st.ping)
 	mux.HandleFunc("GET /v1/tests/{token}/download", st.download)
 	mux.HandleFunc("POST /v1/tests/{token}/proof", st.proof)
+	mux.HandleFunc("POST /v1/tests/{token}/upload", st.upload)
 }
 
 func (st *Store) create(w http.ResponseWriter, r *http.Request) {
@@ -184,6 +189,42 @@ func (st *Store) proof(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]float64{"download_mbps": speed})
 }
 
+// upload times exactly uploadBytes of any bytes, from handler entry to the end
+// of the body. Each session gets one try.
+func (st *Store) upload(w http.ResponseWriter, r *http.Request) {
+	started := st.now()
+	s := st.lookup(w, r)
+	if s == nil {
+		return
+	}
+	st.mu.Lock()
+	again := s.uploadStarted
+	s.uploadStarted = true
+	st.mu.Unlock()
+	if again {
+		writeError(w, http.StatusConflict, "upload_used")
+		return
+	}
+
+	// A slow phone must not hold a transfer slot forever.
+	if err := http.NewResponseController(w).SetReadDeadline(time.Now().Add(60 * time.Second)); err != nil {
+		writeError(w, http.StatusInternalServerError, "internal")
+		return
+	}
+	n, err := io.Copy(io.Discard, http.MaxBytesReader(w, r.Body, st.uploadBytes))
+	if err != nil || n != st.uploadBytes {
+		writeError(w, http.StatusUnprocessableEntity, "bad_upload")
+		return
+	}
+	speed := mbps(st.uploadBytes, st.now().Sub(started))
+
+	st.mu.Lock()
+	s.uploaded = true
+	s.uploadMbps = speed
+	st.mu.Unlock()
+	writeJSON(w, http.StatusOK, map[string]float64{"upload_mbps": speed})
+}
+
 // Claim returns what the token's speed test measured, or nil for an unknown token.
 func (st *Store) Claim(token string) *reading.Session {
 	st.mu.Lock()
@@ -203,7 +244,9 @@ func (st *Store) Claim(token string) *reading.Session {
 		ExpiresAt:    s.created.Add(sessionLife),
 		Pings:        len(s.pings),
 		ProofOK:      s.proofOK,
+		Uploaded:     s.uploaded,
 		DownloadMbps: s.downloadMbps,
+		UploadMbps:   s.uploadMbps,
 		LatencyMs:    float64(latency) / float64(time.Millisecond),
 	}
 }

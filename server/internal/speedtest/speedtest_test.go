@@ -250,3 +250,38 @@ func TestPingsAfterTheDownloadAreIgnored(t *testing.T) {
 		t.Errorf("pings %d, want 10", s.Pings)
 	}
 }
+
+func TestAShortOrLongUploadIsRefused(t *testing.T) {
+	store, clock, base := start(t, 100_000, 1000)
+	clock.tick = time.Millisecond // so the upload takes time
+	tests := []struct {
+		name string
+		size int
+		want int
+	}{
+		{"short", 999, http.StatusUnprocessableEntity},
+		{"exact", 1000, http.StatusOK},
+		{"long", 1001, http.StatusUnprocessableEntity},
+	}
+	for _, tt := range tests {
+		test := newTest(t, base, device)
+		status, _, body := call(t, "POST", test+"/upload", strings.Repeat("x", tt.size))
+		if status != tt.want {
+			t.Errorf("%s upload = %d %s, want %d", tt.name, status, body, tt.want)
+		}
+		s := store.Claim(strings.TrimPrefix(test, base+"/v1/tests/"))
+		if s.Uploaded != (tt.want == http.StatusOK) {
+			t.Errorf("%s upload: uploaded = %v", tt.name, s.Uploaded)
+		}
+		var got struct {
+			UploadMbps float64 `json:"upload_mbps"`
+		}
+		if err := json.Unmarshal(body, &got); err != nil || got.UploadMbps != s.UploadMbps {
+			t.Errorf("%s upload: body %s, want upload_mbps %v", tt.name, body, s.UploadMbps)
+		}
+		// One upload per session, so a refused one can't be retried until it reads fast.
+		if status, _, body := call(t, "POST", test+"/upload", strings.Repeat("x", 1000)); status != http.StatusConflict {
+			t.Errorf("%s then a second upload = %d %s, want 409", tt.name, status, body)
+		}
+	}
+}
