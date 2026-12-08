@@ -40,8 +40,12 @@ func Save(ctx context.Context, pool *pgxpool.Pool, r reading.Reading, now time.T
 	if err != nil {
 		return Result{}, err
 	}
+	floor := r.Floor
+	if p.BuildingID == nil {
+		floor = nil // outdoors has no floor
+	}
 	var id int64
-	err = tx.QueryRow(ctx, insertReading, r.DeviceID.String(), r.MeasuredAt, now, p.BuildingID, r.Floor, p.CellX, p.CellY,
+	err = tx.QueryRow(ctx, insertReading, r.DeviceID.String(), r.MeasuredAt, now, p.BuildingID, floor, p.CellX, p.CellY,
 		r.AccuracyM, r.DownloadMbps, r.UploadMbps, r.LatencyMs, r.Signal, r.Platform).Scan(&id)
 	if err != nil {
 		return Result{}, fmt.Errorf("store reading: %w", err)

@@ -111,3 +111,18 @@ func TestAReadingInsideABuildingGetsItsBuildingFloorAndCell(t *testing.T) {
 		t.Errorf("cell = %v, want [13118 187578]", cell)
 	}
 }
+
+func TestAReadingOutsideBuildingsBecomesAnOutdoorSpot(t *testing.T) {
+	pool := fixtureCampus(t)
+	result, err := Save(context.Background(), pool, honest(outdoorLon, outdoorLat, floor(2)), start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Reasons != nil {
+		t.Fatalf("rejected: %v", result.Reasons)
+	}
+	building, gotFloor, _ := stored(t, pool, result.ReadingID)
+	if building != nil || gotFloor != nil {
+		t.Errorf("building, floor = %v, %v, want both null outdoors", building, gotFloor)
+	}
+}
