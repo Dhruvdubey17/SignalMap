@@ -1,0 +1,47 @@
+import type { Spot } from "./api";
+import { connectLive } from "./live";
+
+const spot: Spot = {
+  building_id: 24112361,
+  building: "Snell Library",
+  floor: 2,
+  cell: [13042, 188650],
+  lat: 42.33842,
+  lon: -71.08803,
+  download_mbps: 312.4,
+  upload_mbps: 188,
+  latency_ms: 9.1,
+  signal: null,
+  readings: 14,
+  devices: 6,
+  last_seen: "2026-12-08T14:02:11Z",
+};
+
+// Stands in for the platform WebSocket: the test opens, sends and closes it by hand.
+class FakeSocket {
+  static opened: FakeSocket[] = [];
+  onopen: (() => void) | null = null;
+  onmessage: ((event: { data: string }) => void) | null = null;
+  onclose: (() => void) | null = null;
+  constructor(public url: string) {
+    FakeSocket.opened.push(this);
+  }
+  close() {
+    this.onclose?.();
+  }
+}
+const FakeWebSocket = FakeSocket as unknown as typeof WebSocket;
+const latest = () => FakeSocket.opened[FakeSocket.opened.length - 1];
+
+beforeEach(() => {
+  FakeSocket.opened = [];
+});
+
+test("a spot message is delivered", () => {
+  const onSpot = jest.fn();
+  connectLive(FakeWebSocket, "http://server", onSpot);
+  expect(latest().url).toBe("ws://server/v1/live");
+  latest().onopen?.();
+  latest().onmessage?.({ data: JSON.stringify({ type: "spot", spot }) });
+  expect(onSpot).toHaveBeenCalledWith(spot);
+});
