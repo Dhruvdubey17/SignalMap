@@ -149,3 +149,16 @@ func TestASlowSubscriberIsDroppedWithoutBlockingOthers(t *testing.T) {
 	}
 	waitForSubscribers(t, h, 1)
 }
+
+func TestAClosedConnectionIsRemovedFromTheHub(t *testing.T) {
+	ctx := testContext(t)
+	h, url := startHub(t)
+	c := dial(t, ctx, url)
+	waitForSubscribers(t, h, 1)
+
+	if err := c.Close(websocket.StatusNormalClosure, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	waitForSubscribers(t, h, 0)
+}

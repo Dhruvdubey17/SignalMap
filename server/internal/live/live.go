@@ -69,6 +69,13 @@ func (h *Hub) subscribe() chan []byte {
 	return ch
 }
 
+// unsubscribe forgets ch. Broadcast may have dropped it already, so it isn't closed here.
+func (h *Hub) unsubscribe(ch chan []byte) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	delete(h.subs, ch)
+}
+
 // serve upgrades the request to a WebSocket and writes the subscriber's queue to it,
 // with a ping every 30 seconds.
 func (h *Hub) serve(w http.ResponseWriter, r *http.Request) {
@@ -78,6 +85,7 @@ func (h *Hub) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = c.CloseNow() }() // the connection is done either way
 	ch := h.subscribe()
+	defer h.unsubscribe(ch)
 	// The client sends nothing, but reading is what notices that it closed.
 	ctx := c.CloseRead(r.Context())
 	ping := time.NewTicker(pingEvery)
