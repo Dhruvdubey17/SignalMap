@@ -70,3 +70,22 @@ func TestAMultipolygonBuildingIsSkipped(t *testing.T) {
 		}
 	}
 }
+
+func TestLevelsParseTheLargestWholeNumber(t *testing.T) {
+	tests := []struct {
+		value string
+		want  int // 0 means unknown
+	}{
+		{"3", 3},
+		{"3;4", 4},
+		{"abc", 0},
+		{"0", 0},
+		{"250", 0},
+		{"", 0},
+	}
+	for _, tt := range tests {
+		if got := parseLevels(tt.value); got != tt.want {
+			t.Errorf("parseLevels(%q) = %d, want %d", tt.value, got, tt.want)
+		}
+	}
+}

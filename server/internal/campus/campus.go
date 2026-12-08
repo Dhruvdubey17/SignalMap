@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"strconv"
+	"strings"
 )
 
 // Ring is a closed outline of [longitude, latitude] points, in GeoJSON order.
@@ -55,7 +56,7 @@ func ParseBuildings(mapJSON []byte) ([]Building, error) {
 		if !ok {
 			continue
 		}
-		levels, _ := strconv.Atoi(e.Tags["building:levels"])
+		levels := parseLevels(e.Tags["building:levels"])
 		buildings = append(buildings, Building{ID: e.ID, Name: e.Tags["name"], Levels: levels, Outline: ring})
 	}
 	return buildings, nil
@@ -78,4 +79,20 @@ func lookUp(refs []int64, nodes map[int64][2]float64) (Ring, bool) {
 		ring[i] = point
 	}
 	return ring, true
+}
+
+// parseLevels reads a building:levels tag. OSM separates several values with ";",
+// so it takes the largest whole number and returns 0 (unknown) unless that is 1 to 100.
+func parseLevels(value string) int {
+	largest := 0
+	for part := range strings.SplitSeq(value, ";") {
+		n, err := strconv.Atoi(strings.TrimSpace(part))
+		if err == nil && n > largest {
+			largest = n
+		}
+	}
+	if largest > 100 {
+		return 0
+	}
+	return largest
 }
