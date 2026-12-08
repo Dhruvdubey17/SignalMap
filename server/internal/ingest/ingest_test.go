@@ -5,6 +5,7 @@ package ingest
 import (
 	"context"
 	"os"
+	"slices"
 	"testing"
 	"time"
 	"uuid"
@@ -125,4 +126,27 @@ func TestAReadingOutsideBuildingsBecomesAnOutdoorSpot(t *testing.T) {
 	if building != nil || gotFloor != nil {
 		t.Errorf("building, floor = %v, %v, want both null outdoors", building, gotFloor)
 	}
+}
+
+func TestAnOffCampusReadingIsRejected(t *testing.T) {
+	pool := fixtureCampus(t)
+	result, err := Save(context.Background(), pool, honest(-71.0800, 42.3400, nil), start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(result.Reasons, []string{"off_campus"}) {
+		t.Errorf("reasons = %v, want [off_campus]", result.Reasons)
+	}
+	if count := readingCount(t, pool); count != 0 {
+		t.Errorf("%d readings stored, want 0", count)
+	}
+}
+
+func readingCount(t *testing.T, pool *pgxpool.Pool) int {
+	t.Helper()
+	var count int
+	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM readings`).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	return count
 }

@@ -40,6 +40,9 @@ func Save(ctx context.Context, pool *pgxpool.Pool, r reading.Reading, now time.T
 	if err != nil {
 		return Result{}, err
 	}
+	if !p.OnCampus {
+		return Result{Reasons: []string{"off_campus"}}, nil
+	}
 	floor := r.Floor
 	if p.BuildingID == nil {
 		floor = nil // outdoors has no floor
