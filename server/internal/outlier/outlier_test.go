@@ -60,3 +60,17 @@ func TestAllEqualValuesFlagNothing(t *testing.T) {
 		t.Errorf("Flag(%v) = %v, want %v", values, got, want)
 	}
 }
+
+func TestFewerThanFiveValuesFlagNothing(t *testing.T) {
+	for _, values := range [][]float64{
+		nil,
+		{100},
+		{1, 1.1, 0.9, 100},
+	} {
+		got := Flag(values)
+		want := make([]bool, len(values))
+		if !slices.Equal(got, want) {
+			t.Errorf("Flag(%v) = %v, want %v", values, got, want)
+		}
+	}
+}

@@ -28,6 +28,9 @@ func FlagReadings(readings []Metrics) []bool {
 // 1993) is above 3.5.
 func Flag(values []float64) []bool {
 	flags := make([]bool, len(values))
+	if len(values) < 5 {
+		return flags // too few to say what normal looks like
+	}
 	med := median(values)
 	deviations := make([]float64, len(values))
 	for i, v := range values {
