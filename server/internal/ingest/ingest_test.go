@@ -202,3 +202,31 @@ func TestABuildingDrawnAsBothAWayAndARelationResolvesToTheRelation(t *testing.T)
 		t.Errorf("building = %v, want -201", building)
 	}
 }
+
+func TestTeleportingBetweenReadingsIsRejected(t *testing.T) {
+	pool := fixtureCampus(t)
+	tests := []struct {
+		name  string
+		after time.Duration
+		want  []string
+	}{
+		{"355 m in 5 seconds", 5 * time.Second, []string{"impossible_travel"}},
+		{"355 m in 10 minutes", 10 * time.Minute, nil},
+	}
+	for _, tt := range tests {
+		first := honest(northHallLon, northHallLat, floor(2))
+		if _, err := Save(context.Background(), pool, first, start); err != nil {
+			t.Fatal(err)
+		}
+		second := honest(-71.0870, 42.3415, nil) // outdoors, north of North Hall
+		second.DeviceID = first.DeviceID
+		second.MeasuredAt = start.Add(tt.after)
+		result, err := Save(context.Background(), pool, second, start.Add(tt.after))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(result.Reasons, tt.want) {
+			t.Errorf("%s: reasons = %v, want %v", tt.name, result.Reasons, tt.want)
+		}
+	}
+}

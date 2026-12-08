@@ -5,6 +5,7 @@ package ingest
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -45,6 +46,11 @@ func Save(ctx context.Context, pool *pgxpool.Pool, r reading.Reading, now time.T
 		reasons = append(reasons, "off_campus")
 	}
 	reasons = append(reasons, checkFloor(p, r.Floor)...)
+	travel, err := checkTravel(ctx, tx, r, now)
+	if err != nil {
+		return Result{}, err
+	}
+	reasons = append(reasons, travel...)
 	if len(reasons) > 0 {
 		return Result{Reasons: reasons}, nil
 	}
@@ -78,6 +84,34 @@ func checkFloor(p place, floor *int) []string {
 		return []string{"bad_floor"}
 	}
 	return nil
+}
+
+// checkTravel rejects a reading the device couldn't have reached from its previous
+// reading in the last hour at 30 m/s. The previous reading is known only by its cell
+// center, so 35 m of slack covers the cell and GPS error.
+func checkTravel(ctx context.Context, tx pgx.Tx, r reading.Reading, now time.Time) ([]string, error) {
+	var previous time.Time
+	var meters float64
+	err := tx.QueryRow(ctx, `
+		SELECT measured_at,
+		       ST_Distance(ST_SetSRID(ST_MakePoint((cell_x + 0.5) * 25, (cell_y + 0.5) * 25), 32619),
+		                   ST_Transform(ST_SetSRID(ST_MakePoint($2, $3), 4326), 32619))
+		FROM readings
+		WHERE device_id = $1 AND received_at > $4
+		ORDER BY measured_at DESC
+		LIMIT 1`, r.DeviceID.String(), r.Lon, r.Lat, now.Add(-time.Hour)).Scan(&previous, &meters)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("find previous reading: %w", err)
+	}
+	moved := meters - 35
+	// moved > 0 keeps a reading measured before the previous one from failing while it stays within the slack.
+	if moved > 0 && moved > 30*r.MeasuredAt.Sub(previous).Seconds() {
+		return []string{"impossible_travel"}, nil
+	}
+	return nil, nil
 }
 
 // locate finds whether a point is on campus, the smallest building it is in, and its cell.
