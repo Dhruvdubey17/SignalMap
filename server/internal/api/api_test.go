@@ -1,0 +1,56 @@
+package api
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Dhruvdubey17/SignalMap/server/internal/live"
+	"github.com/Dhruvdubey17/SignalMap/server/internal/speedtest"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// downServer serves every route over a database that never answers: nothing listens on port 1.
+func downServer(t *testing.T) string {
+	t.Helper()
+	pool, err := pgxpool.New(context.Background(), "postgres://postgres@127.0.0.1:1/signalmap?connect_timeout=1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	srv := httptest.NewServer(Routes(pool, speedtest.NewStore(time.Now, 1000, 1000), live.NewHub(), nil))
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
+// call sends a request and returns the status and the whole body.
+func call(t *testing.T, method, url, body string) (int, string) {
+	t.Helper()
+	req, err := http.NewRequest(method, url, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := resp.Body.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return resp.StatusCode, string(got)
+}
+
+func TestHealthzFailsWhenTheDatabaseIsDown(t *testing.T) {
+	status, body := call(t, "GET", downServer(t)+"/healthz", "")
+	if status != http.StatusServiceUnavailable {
+		t.Errorf("GET /healthz = %d %s, want 503", status, body)
+	}
+}
