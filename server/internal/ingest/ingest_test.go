@@ -13,6 +13,7 @@ import (
 
 	"github.com/Dhruvdubey17/SignalMap/server/internal/campus"
 	"github.com/Dhruvdubey17/SignalMap/server/internal/reading"
+	"github.com/Dhruvdubey17/SignalMap/server/internal/spots"
 	"github.com/Dhruvdubey17/SignalMap/server/internal/store"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -269,5 +270,40 @@ func TestReadingsSentAtOnceStillStopAtTwenty(t *testing.T) {
 	wg.Wait()
 	if count := readingCount(t, pool); count != 20 {
 		t.Errorf("%d readings stored, want 20", count)
+	}
+}
+
+func TestAnOutlierIsStoredButLeftOutOfTheMedian(t *testing.T) {
+	pool := fixtureCampus(t)
+	for _, download := range []float64{90, 95, 100, 100, 105, 110} {
+		r := honest(northHallLon, northHallLat, floor(2))
+		r.DownloadMbps = download
+		if _, err := Save(context.Background(), pool, r, start); err != nil {
+			t.Fatal(err)
+		}
+	}
+	slow := honest(northHallLon, northHallLat, floor(2))
+	slow.DownloadMbps = 5
+	result, err := Save(context.Background(), pool, slow, start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.Outlier {
+		t.Error("a reading 20 times slower than the rest was not flagged")
+	}
+	var stored bool
+	if err := pool.QueryRow(context.Background(), `SELECT outlier FROM readings WHERE id = $1`, result.ReadingID).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if !stored {
+		t.Error("the flag was not stored")
+	}
+	hall := int64(101)
+	list, err := spots.List(context.Background(), pool, spots.Filter{BuildingID: &hall}, start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 || list[0].DownloadMbps != 100 || list[0].Readings != 6 {
+		t.Errorf("spots = %+v, want one with a 100 Mbps median over 6 readings", list)
 	}
 }
