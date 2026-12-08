@@ -5,6 +5,7 @@ package spots
 import (
 	"context"
 	"os"
+	"slices"
 	"testing"
 	"time"
 	"uuid"
@@ -92,7 +93,7 @@ func TestReadingsOlderThanFourteenDaysDropOut(t *testing.T) {
 		{"17 days after the first", start.Add(17 * 24 * time.Hour), 0},
 	}
 	for _, tt := range tests {
-		list, err := List(context.Background(), pool, Filter{}, tt.now)
+		list, err := List(context.Background(), pool, Filter{MinDevices: 1}, tt.now)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -102,6 +103,37 @@ func TestReadingsOlderThanFourteenDaysDropOut(t *testing.T) {
 		}
 		if readings != tt.readings {
 			t.Errorf("%s: %d readings count, want %d", tt.name, readings, tt.readings)
+		}
+	}
+}
+
+func TestFastestSpotsNeedTwoDevicesByDefault(t *testing.T) {
+	pool := emptyDatabase(t)
+	insert(t, pool,
+		row{device: uuid.New(), cellX: 1, at: start, download: 500},
+		row{device: uuid.New(), cellX: 2, at: start, download: 100},
+		row{device: uuid.New(), cellX: 2, at: start, download: 100},
+		row{device: uuid.New(), cellX: 3, at: start, download: 200},
+		row{device: uuid.New(), cellX: 3, at: start, download: 200},
+	)
+	tests := []struct {
+		filter Filter
+		cells  []int
+	}{
+		{Filter{}, []int{3, 2}},
+		{Filter{MinDevices: 1}, []int{1, 3, 2}},
+	}
+	for _, tt := range tests {
+		list, err := List(context.Background(), pool, tt.filter, start)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var cells []int
+		for _, s := range list {
+			cells = append(cells, s.Cell[0])
+		}
+		if !slices.Equal(cells, tt.cells) {
+			t.Errorf("%+v: cells %v, want %v, fastest first", tt.filter, cells, tt.cells)
 		}
 	}
 }

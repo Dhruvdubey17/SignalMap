@@ -29,12 +29,18 @@ type Spot struct {
 	LastSeen     time.Time `json:"last_seen"`
 }
 
-// Filter picks which spots List gives back.
-type Filter struct{}
+// Filter picks which spots List gives back. MinDevices 0 means 2, so a single phone
+// can't put a spot at the top of the fastest list.
+type Filter struct {
+	MinDevices int
+}
 
 // List gives back the spots that match f, from readings measured in the 14 days before now.
 func List(ctx context.Context, pool *pgxpool.Pool, f Filter, now time.Time) ([]Spot, error) {
-	rows, err := pool.Query(ctx, listSpots, now.Add(-14*24*time.Hour))
+	if f.MinDevices == 0 {
+		f.MinDevices = 2
+	}
+	rows, err := pool.Query(ctx, listSpots, now.Add(-14*24*time.Hour), f.MinDevices)
 	if err != nil {
 		return nil, fmt.Errorf("list spots: %w", err)
 	}
@@ -71,13 +77,15 @@ spot AS (
          max(last_seen) AS last_seen
   FROM per_device
   GROUP BY building_id, floor, cell_x, cell_y
+  HAVING count(*) >= $2
 )
 SELECT s.building_id, b.name, s.floor, s.cell_x, s.cell_y, ST_Y(c.center), ST_X(c.center),
        s.download_mbps, s.upload_mbps, s.latency_ms, s.signal, s.readings, s.devices, s.last_seen
 FROM spot s
 LEFT JOIN buildings b ON b.id = s.building_id
 CROSS JOIN LATERAL (SELECT ST_Transform(ST_SetSRID(
-  ST_MakePoint((s.cell_x + 0.5) * 25, (s.cell_y + 0.5) * 25), 32619), 4326) AS center) c`
+  ST_MakePoint((s.cell_x + 0.5) * 25, (s.cell_y + 0.5) * 25), 32619), 4326) AS center) c
+ORDER BY s.download_mbps DESC`
 
 func scanSpot(row pgx.CollectableRow) (Spot, error) {
 	var s Spot
