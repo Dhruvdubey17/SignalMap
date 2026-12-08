@@ -77,3 +77,31 @@ func TestOneDeviceCountsOnceInASpotsMedian(t *testing.T) {
 		t.Errorf("download, readings, devices = %v, %d, %d, want 100, 12, 3", got.DownloadMbps, got.Readings, got.Devices)
 	}
 }
+
+func TestReadingsOlderThanFourteenDaysDropOut(t *testing.T) {
+	pool := emptyDatabase(t)
+	device := uuid.New()
+	insert(t, pool, row{device: device, at: start, download: 10}, row{device: device, at: start.Add(48 * time.Hour), download: 20})
+	tests := []struct {
+		name     string
+		now      time.Time
+		readings int
+	}{
+		{"13 days after the first", start.Add(13 * 24 * time.Hour), 2},
+		{"15 days after the first", start.Add(15 * 24 * time.Hour), 1},
+		{"17 days after the first", start.Add(17 * 24 * time.Hour), 0},
+	}
+	for _, tt := range tests {
+		list, err := List(context.Background(), pool, Filter{}, tt.now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		readings := 0
+		for _, s := range list {
+			readings += s.Readings
+		}
+		if readings != tt.readings {
+			t.Errorf("%s: %d readings count, want %d", tt.name, readings, tt.readings)
+		}
+	}
+}
