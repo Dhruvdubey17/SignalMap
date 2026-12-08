@@ -23,17 +23,26 @@ type Building struct {
 	Outline [][]Ring
 }
 
-// element is a node or a way from map.json, with only the fields we read.
+// element is a node, way or relation from map.json, with only the fields we read.
 type element struct {
-	Type  string            `json:"type"`
-	ID    int64             `json:"id"`
-	Lat   float64           `json:"lat"`
-	Lon   float64           `json:"lon"`
-	Nodes []int64           `json:"nodes"`
-	Tags  map[string]string `json:"tags"`
+	Type    string            `json:"type"`
+	ID      int64             `json:"id"`
+	Lat     float64           `json:"lat"`
+	Lon     float64           `json:"lon"`
+	Nodes   []int64           `json:"nodes"`
+	Members []member          `json:"members"`
+	Tags    map[string]string `json:"tags"`
 }
 
-// ParseBuildings returns every building way in an OSM API map.json file.
+// member is one entry in a relation's member list.
+type member struct {
+	Type string `json:"type"`
+	Ref  int64  `json:"ref"`
+	Role string `json:"role"`
+}
+
+// ParseBuildings returns every building way and multipolygon building relation in an
+// OSM API map.json file. A relation's id is stored negative, since way and relation ids can collide.
 func ParseBuildings(mapJSON []byte) ([]Building, error) {
 	var file struct {
 		Elements []element `json:"elements"`
@@ -42,26 +51,70 @@ func ParseBuildings(mapJSON []byte) ([]Building, error) {
 		return nil, fmt.Errorf("parse map.json: %w", err)
 	}
 	nodes := make(map[int64][2]float64)
+	ways := make(map[int64][]int64)
 	for _, e := range file.Elements {
 		// A node off the globe is treated as missing, so its ways are skipped.
 		if e.Type == "node" && onGlobe([2]float64{e.Lon, e.Lat}) {
 			nodes[e.ID] = [2]float64{e.Lon, e.Lat}
 		}
+		if e.Type == "way" {
+			ways[e.ID] = e.Nodes
+		}
 	}
-	// shortcut: relation (multipolygon) buildings are skipped, upgrade if a large campus building turns out to be one.
 	var buildings []Building
 	for _, e := range file.Elements {
-		if e.Type != "way" || e.Tags["building"] == "" || !closed(e.Nodes) {
+		if e.Tags["building"] == "" {
 			continue
 		}
-		ring, ok := lookUp(e.Nodes, nodes)
+		var id int64
+		var refRings [][]int64
+		switch {
+		case e.Type == "way":
+			id, refRings = e.ID, [][]int64{e.Nodes}
+		case e.Type == "relation" && e.Tags["type"] == "multipolygon":
+			id, refRings = -e.ID, outerWays(e.Members, ways)
+		default:
+			continue
+		}
+		outline, ok := polygons(refRings, nodes)
 		if !ok {
 			continue
 		}
 		levels := parseLevels(e.Tags["building:levels"])
-		buildings = append(buildings, Building{ID: e.ID, Name: e.Tags["name"], Levels: levels, Outline: [][]Ring{{ring}}})
+		buildings = append(buildings, Building{ID: id, Name: e.Tags["name"], Levels: levels, Outline: outline})
 	}
 	return buildings, nil
+}
+
+// outerWays returns the node refs of a relation's outer member ways.
+func outerWays(members []member, ways map[int64][]int64) [][]int64 {
+	var outer [][]int64
+	for _, m := range members {
+		if m.Type == "way" && m.Role == "outer" {
+			outer = append(outer, ways[m.Ref])
+		}
+	}
+	return outer
+}
+
+// polygons turns closed rings of node refs into a MultiPolygon, one polygon per ring,
+// or reports false if there are none or any ring is open or has a missing node.
+func polygons(refRings [][]int64, nodes map[int64][2]float64) ([][]Ring, bool) {
+	if len(refRings) == 0 {
+		return nil, false
+	}
+	var outline [][]Ring
+	for _, refs := range refRings {
+		if !closed(refs) {
+			return nil, false
+		}
+		ring, ok := lookUp(refs, nodes)
+		if !ok {
+			return nil, false
+		}
+		outline = append(outline, []Ring{ring})
+	}
+	return outline, true
 }
 
 // closed reports whether a way ends where it starts and has at least 4 refs, the

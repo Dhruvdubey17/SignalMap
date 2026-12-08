@@ -62,12 +62,18 @@ func TestAWayWithAMissingNodeIsSkipped(t *testing.T) {
 	}
 }
 
-func TestAMultipolygonBuildingIsSkipped(t *testing.T) {
+func TestRelationIdsAreStoredNegative(t *testing.T) {
 	buildings := fixtureBuildings(t)
-	// Relation 201 is the building; its outer way 107 carries no tags of its own.
+	// Relation 201 has one closed outer way, 107, which carries no tags of its own.
+	want := Building{ID: -201, Name: "Ring Hall", Outline: [][]Ring{{{
+		{-71.0870, 42.3400}, {-71.0860, 42.3400}, {-71.0865, 42.3410}, {-71.0870, 42.3400},
+	}}}}
+	if got := buildings[-201]; !reflect.DeepEqual(got, want) {
+		t.Errorf("relation 201 = %+v, want %+v", got, want)
+	}
 	for _, id := range []int64{201, 107} {
 		if b, ok := buildings[id]; ok {
-			t.Errorf("element %d became a building: %+v", id, b)
+			t.Errorf("element %d became a building under its own id: %+v", id, b)
 		}
 	}
 }
