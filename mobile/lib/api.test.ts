@@ -73,3 +73,12 @@ test.each([
     });
   },
 );
+
+test.each([
+  { status: 400, json: { error: "bad_json" } },
+  { status: 500, json: { error: "internal" } },
+])("a $status answer is thrown as an error", async ({ status, json }) => {
+  await expect(
+    postReading(answering(status, json), "http://server", body),
+  ).rejects.toThrow(`readings answered ${status}`);
+});

@@ -43,6 +43,9 @@ export async function postReading(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
+  if (![201, 422, 429].includes(res.status)) {
+    throw new Error(`readings answered ${res.status}`);
+  }
   const json = await res.json();
   if (res.status === 201) return { kind: "accepted", reading: json };
   if (res.status === 422) return { kind: "rejected", reasons: json.reasons };
