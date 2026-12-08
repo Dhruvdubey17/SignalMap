@@ -13,3 +13,30 @@ func TestTightClusterFlagsNothing(t *testing.T) {
 		t.Errorf("Flag(%v) = %v, want %v", values, got, want)
 	}
 }
+
+// group is ten honest readings at one spot, spread about as much as real tests are.
+func group() []Metrics {
+	return []Metrics{
+		{DownloadMbps: 120, UploadMbps: 60, LatencyMs: 15},
+		{DownloadMbps: 95, UploadMbps: 52, LatencyMs: 17},
+		{DownloadMbps: 140, UploadMbps: 71, LatencyMs: 13},
+		{DownloadMbps: 110, UploadMbps: 58, LatencyMs: 16},
+		{DownloadMbps: 132, UploadMbps: 66, LatencyMs: 14},
+		{DownloadMbps: 101, UploadMbps: 49, LatencyMs: 18},
+		{DownloadMbps: 125, UploadMbps: 63, LatencyMs: 15},
+		{DownloadMbps: 88, UploadMbps: 55, LatencyMs: 19},
+		{DownloadMbps: 117, UploadMbps: 61, LatencyMs: 14},
+		{DownloadMbps: 128, UploadMbps: 68, LatencyMs: 16},
+	}
+}
+
+func TestAReadingTwentyTimesSlowerIsFlagged(t *testing.T) {
+	readings := group()
+	readings[3].DownloadMbps /= 20
+	got := FlagReadings(readings)
+	want := make([]bool, len(readings))
+	want[3] = true
+	if !slices.Equal(got, want) {
+		t.Errorf("FlagReadings = %v, want %v", got, want)
+	}
+}
