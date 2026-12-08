@@ -6,3 +6,6 @@ linters:
 formatters:
   enable:
     - gofmt
+run:
+  build-tags:
+    - integration
