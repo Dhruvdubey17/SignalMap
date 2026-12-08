@@ -4,12 +4,17 @@ const downloaded = new Uint8Array([1, 2, 3, 250, 0, 7]);
 const digested = new Uint8Array([0xab, 0x01, 0x00, 0xff]);
 
 // Plays the server's side of /v1/tests and records every request it gets.
-function fakeServer() {
+// `fail` makes one path answer with that status, or throw when no status is given.
+function fakeServer(fail?: { path: string; status?: number }) {
   const calls: { method: string; path: string; init?: RequestInit }[] = [];
   const fetchFn = jest.fn(async (url: string, init?: RequestInit) => {
     const method = init?.method ?? "GET";
     const path = url.replace("http://server", "");
     calls.push({ method, path, init });
+    if (path === fail?.path) {
+      if (!fail.status) throw new TypeError("Network request failed");
+      return Response.json({ error: "failed" }, { status: fail.status });
+    }
     switch (`${method} ${path}`) {
       case "POST /v1/tests":
         return Response.json(
@@ -73,3 +78,19 @@ test("the upload sends the asked number of zero bytes", async () => {
   });
   expect(upload?.init?.body).toEqual(new Uint8Array(4));
 });
+
+test.each([
+  { step: "start", path: "/v1/tests", status: 503 },
+  { step: "ping", path: "/v1/tests/t1/ping", status: 404 },
+  { step: "download", path: "/v1/tests/t1/download", status: 409 },
+  { step: "proof", path: "/v1/tests/t1/proof", status: 422 },
+  { step: "upload", path: "/v1/tests/t1/upload", status: 422 },
+  { step: "download", path: "/v1/tests/t1/download", status: undefined },
+])(
+  "a $status answer at $path names the $step step",
+  async ({ step, path, status }) => {
+    const server = fakeServer({ path, status });
+    const run = runSpeedTest(server.fetchFn, "http://server", deviceId, digest);
+    await expect(run).rejects.toThrow(`speed test failed at ${step}:`);
+  },
+);

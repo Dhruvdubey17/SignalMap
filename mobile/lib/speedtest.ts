@@ -16,35 +16,58 @@ export async function runSpeedTest(
   deviceId: string,
   digest: (data: ArrayBuffer) => Promise<ArrayBuffer>,
 ): Promise<SpeedTestResult> {
-  const started = await fetchFn(`${baseUrl}/v1/tests`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ device_id: deviceId }),
-  });
-  const { token, upload_bytes } = await started.json();
-  const test = `${baseUrl}/v1/tests/${token}`;
+  let step = "start";
+  try {
+    const started = requireOk(
+      await fetchFn(`${baseUrl}/v1/tests`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ device_id: deviceId }),
+      }),
+    );
+    const { token, upload_bytes } = await started.json();
+    const test = `${baseUrl}/v1/tests/${token}`;
 
-  // One at a time, since the server takes the smallest gap between arrivals as the latency.
-  for (let i = 0; i < PINGS; i++) {
-    await fetchFn(`${test}/ping`);
+    step = "ping";
+    // One at a time, since the server takes the smallest gap between arrivals as the latency.
+    for (let i = 0; i < PINGS; i++) {
+      requireOk(await fetchFn(`${test}/ping`));
+    }
+
+    step = "download";
+    const download = requireOk(await fetchFn(`${test}/download`));
+    const bytes = await download.arrayBuffer();
+
+    step = "proof";
+    const proof = requireOk(
+      await fetchFn(`${test}/proof`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sha256: toHex(await digest(bytes)) }),
+      }),
+    );
+    const { download_mbps } = await proof.json();
+
+    step = "upload";
+    const upload = requireOk(
+      await fetchFn(`${test}/upload`, {
+        method: "POST",
+        headers: { "Content-Type": "application/octet-stream" },
+        body: new Uint8Array(upload_bytes),
+      }),
+    );
+    const { upload_mbps } = await upload.json();
+
+    return { token, download_mbps, upload_mbps };
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    throw new Error(`speed test failed at ${step}: ${reason}`, { cause: err });
   }
+}
 
-  const bytes = await (await fetchFn(`${test}/download`)).arrayBuffer();
-  const proof = await fetchFn(`${test}/proof`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ sha256: toHex(await digest(bytes)) }),
-  });
-  const { download_mbps } = await proof.json();
-
-  const upload = await fetchFn(`${test}/upload`, {
-    method: "POST",
-    headers: { "Content-Type": "application/octet-stream" },
-    body: new Uint8Array(upload_bytes),
-  });
-  const { upload_mbps } = await upload.json();
-
-  return { token, download_mbps, upload_mbps };
+function requireOk(res: Response): Response {
+  if (!res.ok) throw new Error(`answered ${res.status}`);
+  return res;
 }
 
 function toHex(hash: ArrayBuffer): string {
