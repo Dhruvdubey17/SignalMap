@@ -161,13 +161,18 @@ func (st *Store) proof(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]float64{"download_mbps": speed})
 }
 
-// lookup finds the session for the token in the path, or answers 404.
+// lookup finds the live session for the token in the path, or answers 404 or 410.
 func (st *Store) lookup(w http.ResponseWriter, r *http.Request) *session {
 	st.mu.Lock()
 	s := st.sessions[r.PathValue("token")]
 	st.mu.Unlock()
 	if s == nil {
 		writeError(w, http.StatusNotFound, "unknown_token")
+		return nil
+	}
+	if !st.now().Before(s.created.Add(sessionLife)) {
+		writeError(w, http.StatusGone, "token_expired")
+		return nil
 	}
 	return s
 }

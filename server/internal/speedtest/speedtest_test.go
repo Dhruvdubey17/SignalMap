@@ -175,3 +175,23 @@ func TestTheDownloadCanRunOnlyOnce(t *testing.T) {
 		t.Errorf("second download = %d, want 409", status)
 	}
 }
+
+func TestATokenExpiresAfterTenMinutes(t *testing.T) {
+	_, clock, base := start(t, 100_000, 1000)
+	early, late := newTest(t, base, device), newTest(t, base, device)
+
+	clock.advance(10*time.Minute - time.Second)
+	if status, _, _ := call(t, "GET", early+"/download", ""); status != http.StatusOK {
+		t.Errorf("download at 9:59 = %d, want 200", status)
+	}
+	clock.advance(time.Second)
+	if status, _, _ := call(t, "GET", late+"/download", ""); status != http.StatusGone {
+		t.Errorf("download at 10:00 = %d, want 410", status)
+	}
+	if status, _, body := call(t, "POST", early+"/proof", `{"sha256":""}`); status != http.StatusGone {
+		t.Errorf("proof at 10:00 = %d %s, want 410", status, body)
+	}
+	if status, _, body := call(t, "GET", base+"/v1/tests/feed/download", ""); status != http.StatusNotFound {
+		t.Errorf("unknown token = %d %s, want 404", status, body)
+	}
+}
