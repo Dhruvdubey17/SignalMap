@@ -164,3 +164,14 @@ func TestAWrongHashIsRefused(t *testing.T) {
 		}
 	}
 }
+
+func TestTheDownloadCanRunOnlyOnce(t *testing.T) {
+	_, _, base := start(t, 100_000, 1000)
+	test := newTest(t, base, device)
+	if status, _, _ := call(t, "GET", test+"/download", ""); status != http.StatusOK {
+		t.Fatalf("first download = %d, want 200", status)
+	}
+	if status, _, _ := call(t, "GET", test+"/download", ""); status != http.StatusConflict {
+		t.Errorf("second download = %d, want 409", status)
+	}
+}

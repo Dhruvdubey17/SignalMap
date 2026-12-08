@@ -35,11 +35,12 @@ type Store struct {
 }
 
 type session struct {
-	device    uuid.UUID
-	created   time.Time
-	seed      [32]byte
-	firstByte time.Time
-	sum       []byte
+	device     uuid.UUID
+	created    time.Time
+	seed       [32]byte
+	downloaded bool
+	firstByte  time.Time
+	sum        []byte
 
 	proofOK      bool
 	downloadMbps float64
@@ -97,6 +98,14 @@ func (st *Store) create(w http.ResponseWriter, r *http.Request) {
 func (st *Store) download(w http.ResponseWriter, r *http.Request) {
 	s := st.lookup(w, r)
 	if s == nil {
+		return
+	}
+	st.mu.Lock()
+	again := s.downloaded
+	s.downloaded = true
+	st.mu.Unlock()
+	if again {
+		writeError(w, http.StatusConflict, "download_used")
 		return
 	}
 
