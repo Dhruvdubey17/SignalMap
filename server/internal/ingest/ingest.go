@@ -14,10 +14,12 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Result is what happened to a reading. Reasons is set when it was rejected.
+// Result is what happened to a reading. Reasons is set when it was rejected, and
+// RetryAfter when the device is over its hourly limit.
 type Result struct {
-	ReadingID int64
-	Reasons   []string
+	ReadingID  int64
+	Reasons    []string
+	RetryAfter time.Duration
 }
 
 // place is where a point falls on the campus. BuildingID and Levels are nil outdoors
@@ -37,6 +39,13 @@ func Save(ctx context.Context, pool *pgxpool.Pool, r reading.Reading, now time.T
 		return Result{}, fmt.Errorf("begin ingest: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }() // does nothing once committed
+	retry, err := checkRate(ctx, tx, r, now)
+	if err != nil {
+		return Result{}, err
+	}
+	if retry > 0 {
+		return Result{RetryAfter: retry}, nil
+	}
 	p, err := locate(ctx, tx, r.Lon, r.Lat)
 	if err != nil {
 		return Result{}, err
@@ -68,6 +77,22 @@ func Save(ctx context.Context, pool *pgxpool.Pool, r reading.Reading, now time.T
 		return Result{}, fmt.Errorf("commit ingest: %w", err)
 	}
 	return Result{ReadingID: id}, nil
+}
+
+// checkRate returns how long a device with 20 stored readings in the last hour must
+// wait until its oldest one leaves the hour, or 0 when it is under the limit.
+func checkRate(ctx context.Context, tx pgx.Tx, r reading.Reading, now time.Time) (time.Duration, error) {
+	var count int
+	var oldest *time.Time
+	err := tx.QueryRow(ctx, `SELECT count(*), min(received_at) FROM readings WHERE device_id = $1 AND received_at > $2`,
+		r.DeviceID.String(), now.Add(-time.Hour)).Scan(&count, &oldest)
+	if err != nil {
+		return 0, fmt.Errorf("count the device's readings: %w", err)
+	}
+	if count < 20 {
+		return 0, nil
+	}
+	return oldest.Add(time.Hour).Sub(now), nil
 }
 
 // checkFloor returns why a floor can't be in the building, if it can't. Floors follow US

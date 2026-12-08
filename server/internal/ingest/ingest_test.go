@@ -230,3 +230,26 @@ func TestTeleportingBetweenReadingsIsRejected(t *testing.T) {
 		}
 	}
 }
+
+func TestTheTwentyFirstReadingInAnHourIsRateLimited(t *testing.T) {
+	pool := fixtureCampus(t)
+	r := honest(northHallLon, northHallLat, floor(2))
+	for i := range 21 {
+		now := start.Add(time.Duration(i) * time.Minute)
+		r.MeasuredAt = now
+		result, err := Save(context.Background(), pool, r, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i < 20 && (result.Reasons != nil || result.RetryAfter != 0) {
+			t.Fatalf("reading %d was refused: %+v", i+1, result)
+		}
+		// The first reading leaves the hour 40 minutes after the 21st arrives.
+		if i == 20 && result.RetryAfter != 40*time.Minute {
+			t.Errorf("21st reading: retry after %v, want 40m", result.RetryAfter)
+		}
+	}
+	if count := readingCount(t, pool); count != 20 {
+		t.Errorf("%d readings stored, want 20", count)
+	}
+}
