@@ -88,6 +88,7 @@ func ParseBuildings(mapJSON []byte) ([]Building, error) {
 }
 
 // outerWays returns the node refs of a relation's outer member ways.
+// shortcut: inner rings (courtyards) are ignored, so a reading in a courtyard counts as inside the building, upgrade if a courtyard spot shows up.
 func outerWays(members []member, ways map[int64][]int64) [][]int64 {
 	var outer [][]int64
 	for _, m := range members {

@@ -89,6 +89,15 @@ func TestARelationWhoseRingDoesNotCloseIsSkipped(t *testing.T) {
 	}
 }
 
+func TestInnerRingsAreIgnored(t *testing.T) {
+	buildings := fixtureBuildings(t)
+	// Relation 207 is outer way 111 with a courtyard, inner way 113, inside it.
+	want := [][]Ring{{{{-71.0860, 42.3360}, {-71.0855, 42.3360}, {-71.0858, 42.3365}, {-71.0860, 42.3360}}}}
+	if got := buildings[-207].Outline; !reflect.DeepEqual(got, want) {
+		t.Errorf("relation 207 outline = %v, want only its outer ring %v", got, want)
+	}
+}
+
 func TestRelationIdsAreStoredNegative(t *testing.T) {
 	buildings := fixtureBuildings(t)
 	// Relation 201 has one closed outer way, 107, which carries no tags of its own.
