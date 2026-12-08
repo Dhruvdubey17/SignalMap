@@ -1,6 +1,6 @@
 // Package ingest stores a checked reading. It takes a reading.Reading and the current
-// time, finds the reading's building, floor and 25 m cell with PostGIS, and gives back
-// the stored reading or the reasons it was rejected, all in one transaction.
+// time, finds the reading's building, floor and 25 m cell with PostGIS, and in one
+// transaction stores it or rejects it. It gives back the stored reading and its updated spot.
 package ingest
 
 import (
