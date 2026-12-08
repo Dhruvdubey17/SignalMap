@@ -1,0 +1,41 @@
+{
+  "accepted_per_second": 3.59233944821793,
+  "accepted_readings": 1540,
+  "accepted_with_no_spot_sent": 0,
+  "busy_retries": 0,
+  "commit": "9457b4e",
+  "date": "2026-12-08T03:05:36Z",
+  "machine": {
+    "cpu": "Apple M3",
+    "goarch": "arm64",
+    "goos": "darwin"
+  },
+  "post_readings_round_trip_ms": {
+    "count": 1540,
+    "p50": 4.138,
+    "p95": 6.373653499999997
+  },
+  "reading_to_live_missing": 0,
+  "reading_to_live_ms": {
+    "count": 77000,
+    "p50": 4.214083,
+    "p95": 6.43341905,
+    "p99": 15.348632499999999
+  },
+  "run_seconds": 428.690000541,
+  "seed": 1,
+  "setup": {
+    "download_bytes": 1000000,
+    "honest_devices": 150,
+    "phones_at_once": 32,
+    "spots": 60,
+    "subscribers": 50,
+    "tests_per_device": 10,
+    "travel_mps": 10,
+    "upload_bytes": 500000
+  },
+  "subscribers": 50,
+  "subscribers_dropped": 0,
+  "synthetic": true,
+  "where": "server, database and simulator all ran on this one Mac"
+}

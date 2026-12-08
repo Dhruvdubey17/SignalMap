@@ -1,0 +1,177 @@
+{
+  "busy_retries": 0,
+  "caught_share": {
+    "bad_floor": 1,
+    "bad_proof": 1,
+    "noise": 1,
+    "off_campus": 1,
+    "replay": 1,
+    "spammer": 1,
+    "teleport": 1
+  },
+  "classes": {
+    "bad_floor": {
+      "readings": 30,
+      "accepted": 0,
+      "rejected": 30,
+      "flagged_on_arrival": 0,
+      "flagged_at_end": 0,
+      "broken": 0,
+      "reasons": {
+        "bad_floor": 30
+      }
+    },
+    "bad_proof": {
+      "readings": 40,
+      "accepted": 0,
+      "rejected": 40,
+      "flagged_on_arrival": 0,
+      "flagged_at_end": 0,
+      "broken": 0,
+      "reasons": {
+        "test_incomplete": 40
+      }
+    },
+    "honest": {
+      "readings": 1421,
+      "accepted": 1421,
+      "rejected": 0,
+      "flagged_on_arrival": 45,
+      "flagged_at_end": 19,
+      "broken": 0,
+      "reasons": {}
+    },
+    "noise": {
+      "readings": 79,
+      "accepted": 79,
+      "rejected": 0,
+      "flagged_on_arrival": 66,
+      "flagged_at_end": 79,
+      "broken": 0,
+      "reasons": {}
+    },
+    "off_campus": {
+      "readings": 40,
+      "accepted": 0,
+      "rejected": 40,
+      "flagged_on_arrival": 0,
+      "flagged_at_end": 0,
+      "broken": 0,
+      "reasons": {
+        "off_campus": 40
+      }
+    },
+    "replay": {
+      "readings": 40,
+      "accepted": 0,
+      "rejected": 40,
+      "flagged_on_arrival": 0,
+      "flagged_at_end": 0,
+      "broken": 0,
+      "reasons": {
+        "token_used": 40
+      }
+    },
+    "spammer": {
+      "readings": 40,
+      "accepted": 0,
+      "rejected": 40,
+      "flagged_on_arrival": 0,
+      "flagged_at_end": 0,
+      "broken": 0,
+      "reasons": {
+        "rate_limited": 10,
+        "unknown_token": 30
+      }
+    },
+    "spammer_allowed": {
+      "readings": 20,
+      "accepted": 20,
+      "rejected": 0,
+      "flagged_on_arrival": 3,
+      "flagged_at_end": 0,
+      "broken": 0,
+      "reasons": {}
+    },
+    "teleport": {
+      "readings": 20,
+      "accepted": 0,
+      "rejected": 20,
+      "flagged_on_arrival": 0,
+      "flagged_at_end": 0,
+      "broken": 0,
+      "reasons": {
+        "impossible_travel": 20
+      }
+    },
+    "teleport_first": {
+      "readings": 20,
+      "accepted": 20,
+      "rejected": 0,
+      "flagged_on_arrival": 2,
+      "flagged_at_end": 1,
+      "broken": 0,
+      "reasons": {}
+    }
+  },
+  "commit": "9457b4e",
+  "date": "2026-12-08T03:05:36Z",
+  "honest_wrongly_flagged_share": 0.013370865587614356,
+  "honest_wrongly_rejected_share": 0,
+  "machine": {
+    "cpu": "Apple M3",
+    "goarch": "arm64",
+    "goos": "darwin"
+  },
+  "run_seconds": 428.690000541,
+  "seed": 1,
+  "setup": {
+    "download_bytes": 1000000,
+    "honest_devices": 150,
+    "phones_at_once": 32,
+    "spots": 60,
+    "subscribers": 50,
+    "tests_per_device": 10,
+    "travel_mps": 10,
+    "upload_bytes": 500000
+  },
+  "spot_error": {
+    "min_devices": 3,
+    "plain_mean_of_every_reading": {
+      "download_mbps": {
+        "count": 60,
+        "p50": 0.0421646636349953,
+        "p90": 0.09962463344724172
+      },
+      "latency_ms": {
+        "count": 60,
+        "p50": 0.06069696377954617,
+        "p90": 0.13427779595473582
+      },
+      "upload_mbps": {
+        "count": 60,
+        "p50": 0.041017392476993014,
+        "p90": 0.10221464506118862
+      }
+    },
+    "signalmap_spot_medians": {
+      "download_mbps": {
+        "count": 60,
+        "p50": 0.05509770035618866,
+        "p90": 0.10957599791160161
+      },
+      "latency_ms": {
+        "count": 60,
+        "p50": 0.0470812206225905,
+        "p90": 0.1367499832165948
+      },
+      "upload_mbps": {
+        "count": 60,
+        "p50": 0.0481993710749789,
+        "p90": 0.09789394944647452
+      }
+    },
+    "spots": 60
+  },
+  "synthetic": true
+}
