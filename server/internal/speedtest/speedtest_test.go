@@ -139,3 +139,28 @@ func TestTheRightHashGivesADownloadSpeed(t *testing.T) {
 		t.Errorf("download_mbps = %v, want 4", proof.DownloadMbps)
 	}
 }
+
+func TestAWrongHashIsRefused(t *testing.T) {
+	_, _, base := start(t, 100_000, 1000)
+	wrong := strings.Repeat("ab", 32)
+	tests := []struct {
+		name     string
+		download bool
+		body     string
+		want     int
+	}{
+		{"a hash of other bytes", true, `{"sha256":"` + wrong + `"}`, http.StatusUnprocessableEntity},
+		{"not hex", true, `{"sha256":"not a hash"}`, http.StatusUnprocessableEntity},
+		{"no download yet", false, `{"sha256":"` + wrong + `"}`, http.StatusUnprocessableEntity},
+		{"malformed JSON", true, `{"sha256":`, http.StatusBadRequest},
+	}
+	for _, tt := range tests {
+		test := newTest(t, base, device)
+		if tt.download {
+			call(t, "GET", test+"/download", "")
+		}
+		if status, _, body := call(t, "POST", test+"/proof", tt.body); status != tt.want {
+			t.Errorf("%s: proof = %d %s, want %d", tt.name, status, body, tt.want)
+		}
+	}
+}
