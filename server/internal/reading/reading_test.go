@@ -229,3 +229,25 @@ func TestABadTokenIsRejected(t *testing.T) {
 		})
 	}
 }
+
+func TestARemoteAddressOutsideTheWifiRangesIsRejectedOnlyWhenRangesAreSet(t *testing.T) {
+	campus := []netip.Prefix{netip.MustParsePrefix("155.33.0.0/16"), netip.MustParsePrefix("2001:db8::/32")}
+	tests := []struct {
+		remote string
+		wifi   []netip.Prefix
+		want   []string
+	}{
+		{"8.8.8.8", nil, nil},
+		{"155.33.17.4", campus, nil},
+		{"::ffff:155.33.17.4", campus, nil},
+		{"2001:db8::7", campus, nil},
+		{"8.8.8.8", campus, []string{"not_campus_network"}},
+		{"2001:4860::8888", campus, []string{"not_campus_network"}},
+	}
+	for _, tt := range tests {
+		_, got := Check(validRequest(), validSession(), netip.MustParseAddr(tt.remote), tt.wifi, now)
+		if !slices.Equal(got, tt.want) {
+			t.Errorf("%s with %d ranges: reasons = %v, want %v", tt.remote, len(tt.wifi), got, tt.want)
+		}
+	}
+}

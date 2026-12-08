@@ -5,6 +5,7 @@ package reading
 
 import (
 	"net/netip"
+	"slices"
 	"time"
 	"uuid"
 )
@@ -79,6 +80,11 @@ func Check(req Request, s *Session, remote netip.Addr, wifi []netip.Prefix, now 
 		reasons = append(reasons, "not_wifi")
 	}
 	reasons = append(reasons, checkSession(s, device, now)...)
+	// shortcut: remote is the connection's address and no X-Forwarded-For is trusted, upgrade when the server sits behind a proxy.
+	inRange := func(p netip.Prefix) bool { return p.Contains(remote.Unmap()) }
+	if len(wifi) > 0 && !slices.ContainsFunc(wifi, inRange) {
+		reasons = append(reasons, "not_campus_network")
+	}
 	if len(reasons) > 0 {
 		return Reading{}, reasons
 	}
