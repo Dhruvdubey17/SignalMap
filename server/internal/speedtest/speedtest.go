@@ -4,6 +4,7 @@
 package speedtest
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -34,12 +35,14 @@ type Store struct {
 }
 
 type session struct {
-	device     uuid.UUID
-	created    time.Time
-	seed       [32]byte
-	downloaded bool
-	firstByte  time.Time
-	sum        []byte
+	device    uuid.UUID
+	created   time.Time
+	seed      [32]byte
+	firstByte time.Time
+	sum       []byte
+
+	proofOK      bool
+	downloadMbps float64
 }
 
 // NewStore returns an empty store that reads the time from now.
@@ -56,6 +59,7 @@ func NewStore(now func() time.Time, downloadBytes, uploadBytes int64) *Store {
 func (st *Store) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/tests", st.create)
 	mux.HandleFunc("GET /v1/tests/{token}/download", st.download)
+	mux.HandleFunc("POST /v1/tests/{token}/proof", st.proof)
 }
 
 func (st *Store) create(w http.ResponseWriter, r *http.Request) {
@@ -91,15 +95,10 @@ func (st *Store) create(w http.ResponseWriter, r *http.Request) {
 
 // download sends the session's pseudo-random bytes once, hashing them on the way out.
 func (st *Store) download(w http.ResponseWriter, r *http.Request) {
-	st.mu.Lock()
-	s := st.sessions[r.PathValue("token")]
+	s := st.lookup(w, r)
 	if s == nil {
-		st.mu.Unlock()
-		writeError(w, http.StatusNotFound, "unknown_token")
 		return
 	}
-	s.downloaded = true
-	st.mu.Unlock()
 
 	// A slow phone must not hold a transfer slot forever.
 	if err := http.NewResponseController(w).SetWriteDeadline(time.Now().Add(60 * time.Second)); err != nil {
@@ -119,6 +118,53 @@ func (st *Store) download(w http.ResponseWriter, r *http.Request) {
 	s.firstByte = firstByte
 	s.sum = hash.Sum(nil)
 	st.mu.Unlock()
+}
+
+// proof checks the phone's hash of the download. The speed counts one extra
+// one-way trip, so it reads slightly low and never high.
+func (st *Store) proof(w http.ResponseWriter, r *http.Request) {
+	arrived := st.now()
+	s := st.lookup(w, r)
+	if s == nil {
+		return
+	}
+	var body struct {
+		SHA256 string `json:"sha256"`
+	}
+	if !decodeJSON(w, r, &body) {
+		return
+	}
+	sent, err := hex.DecodeString(body.SHA256)
+
+	st.mu.Lock()
+	ok := err == nil && s.sum != nil && bytes.Equal(sent, s.sum)
+	if ok {
+		s.proofOK = true
+		s.downloadMbps = mbps(st.downloadBytes, arrived.Sub(s.firstByte))
+	}
+	speed := s.downloadMbps
+	st.mu.Unlock()
+
+	if !ok {
+		writeError(w, http.StatusUnprocessableEntity, "bad_proof")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]float64{"download_mbps": speed})
+}
+
+// lookup finds the session for the token in the path, or answers 404.
+func (st *Store) lookup(w http.ResponseWriter, r *http.Request) *session {
+	st.mu.Lock()
+	s := st.sessions[r.PathValue("token")]
+	st.mu.Unlock()
+	if s == nil {
+		writeError(w, http.StatusNotFound, "unknown_token")
+	}
+	return s
+}
+
+func mbps(n int64, d time.Duration) float64 {
+	return float64(n) * 8 / d.Seconds() / 1e6
 }
 
 // decodeJSON reads a small JSON body into v, or answers 400 bad_json.

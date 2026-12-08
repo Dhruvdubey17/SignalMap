@@ -2,6 +2,8 @@ package speedtest
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -27,6 +29,12 @@ func (c *fakeClock) now() time.Time {
 	t := c.t
 	c.t = c.t.Add(c.tick)
 	return t
+}
+
+func (c *fakeClock) advance(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.t = c.t.Add(d)
 }
 
 // start serves a fresh store on localhost.
@@ -62,6 +70,22 @@ func call(t *testing.T, method, url, body string) (int, http.Header, []byte) {
 	return resp.StatusCode, resp.Header, got
 }
 
+// newTest creates a session for the device and returns its test URL.
+func newTest(t *testing.T, base, device string) string {
+	t.Helper()
+	status, _, body := call(t, "POST", base+"/v1/tests", `{"device_id":"`+device+`"}`)
+	if status != http.StatusCreated {
+		t.Fatalf("POST /v1/tests = %d %s, want 201", status, body)
+	}
+	var created struct {
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal(body, &created); err != nil {
+		t.Fatal(err)
+	}
+	return base + "/v1/tests/" + created.Token
+}
+
 func TestDownloadSendsExactlyTheAdvertisedBytes(t *testing.T) {
 	_, _, base := start(t, 100_000, 1000)
 	status, _, body := call(t, "POST", base+"/v1/tests", `{"device_id":"`+device+`"}`)
@@ -90,5 +114,28 @@ func TestDownloadSendsExactlyTheAdvertisedBytes(t *testing.T) {
 	}
 	if bytes.Count(got, []byte{0}) > 1000 {
 		t.Error("download looks like zeros, want pseudo-random bytes")
+	}
+}
+
+func TestTheRightHashGivesADownloadSpeed(t *testing.T) {
+	_, clock, base := start(t, 1_000_000, 1000)
+	test := newTest(t, base, device)
+	_, _, got := call(t, "GET", test+"/download", "")
+	clock.advance(2 * time.Second)
+	sum := sha256.Sum256(got)
+
+	status, _, body := call(t, "POST", test+"/proof", `{"sha256":"`+hex.EncodeToString(sum[:])+`"}`)
+	if status != http.StatusOK {
+		t.Fatalf("proof = %d %s, want 200", status, body)
+	}
+	var proof struct {
+		DownloadMbps float64 `json:"download_mbps"`
+	}
+	if err := json.Unmarshal(body, &proof); err != nil {
+		t.Fatal(err)
+	}
+	// 8 000 000 bits in 2 seconds.
+	if proof.DownloadMbps != 4 {
+		t.Errorf("download_mbps = %v, want 4", proof.DownloadMbps)
 	}
 }
