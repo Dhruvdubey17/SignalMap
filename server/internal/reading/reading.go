@@ -66,6 +66,10 @@ func Check(req Request, s *Session, remote netip.Addr, wifi []netip.Prefix, now 
 	if req.MeasuredAt.Sub(now) > time.Minute {
 		reasons = append(reasons, "future")
 	}
+	// Written so that NaN and infinities fail too.
+	if !(req.Lat >= -90 && req.Lat <= 90 && req.Lon >= -180 && req.Lon <= 180) {
+		reasons = append(reasons, "bad_location")
+	}
 	if !(req.AccuracyM > 0 && req.AccuracyM <= 40) {
 		reasons = append(reasons, "poor_accuracy")
 	}
@@ -75,6 +79,9 @@ func Check(req Request, s *Session, remote netip.Addr, wifi []netip.Prefix, now 
 	// iOS gives apps no signal value, so one arriving from iOS is forged.
 	if req.Signal != nil && (*req.Signal < 0 || *req.Signal > 100 || req.Platform == "ios") {
 		reasons = append(reasons, "bad_signal")
+	}
+	if req.Platform != "ios" && req.Platform != "android" {
+		reasons = append(reasons, "bad_platform")
 	}
 	if req.Network != "wifi" {
 		reasons = append(reasons, "not_wifi")

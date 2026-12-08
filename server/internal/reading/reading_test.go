@@ -16,7 +16,6 @@ var (
 )
 
 func validRequest() Request {
-	floor, signal := 2, 71
 	return Request{
 		Token:      "c0ffee",
 		DeviceID:   device,
@@ -24,8 +23,8 @@ func validRequest() Request {
 		Lat:        42.33842,
 		Lon:        -71.08803,
 		AccuracyM:  12,
-		Floor:      &floor,
-		Signal:     &signal,
+		Floor:      new(2),
+		Signal:     new(71),
 		Platform:   "android",
 		Network:    "wifi",
 	}
@@ -49,15 +48,14 @@ func TestAValidReadingPasses(t *testing.T) {
 	if len(reasons) > 0 {
 		t.Fatalf("reasons = %v, want none", reasons)
 	}
-	floor, signal := 2, 71
 	want := Reading{
 		DeviceID:     uuid.MustParse(device),
 		MeasuredAt:   now.Add(-30 * time.Second),
 		Lat:          42.33842,
 		Lon:          -71.08803,
 		AccuracyM:    12,
-		Floor:        &floor,
-		Signal:       &signal,
+		Floor:        new(2),
+		Signal:       new(71),
 		Platform:     "android",
 		DownloadMbps: 312.4,
 		UploadMbps:   188,
@@ -249,5 +247,31 @@ func TestARemoteAddressOutsideTheWifiRangesIsRejectedOnlyWhenRangesAreSet(t *tes
 		if !slices.Equal(got, tt.want) {
 			t.Errorf("%s with %d ranges: reasons = %v, want %v", tt.remote, len(tt.wifi), got, tt.want)
 		}
+	}
+}
+
+func TestEveryReasonIsReportedNotJustTheFirst(t *testing.T) {
+	req := Request{
+		Token:      "c0ffee",
+		DeviceID:   "not-a-uuid",
+		MeasuredAt: now.Add(-time.Hour),
+		Lat:        91,
+		Lon:        -200,
+		AccuracyM:  0,
+		Floor:      new(40),
+		Signal:     new(200),
+		Platform:   "windows",
+		Network:    "cellular",
+	}
+	s := &Session{DeviceID: uuid.MustParse(device), ExpiresAt: now.Add(-time.Minute), Used: true}
+	wifi := []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}
+	want := []string{
+		"bad_device_id", "stale", "bad_location", "poor_accuracy", "bad_floor_value", "bad_signal",
+		"bad_platform", "not_wifi", "token_expired", "token_used", "token_device_mismatch",
+		"test_incomplete", "not_campus_network",
+	}
+	_, got := Check(req, s, phone, wifi, now)
+	if !slices.Equal(got, want) {
+		t.Errorf("reasons = %v\nwant      %v", got, want)
 	}
 }
