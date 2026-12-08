@@ -67,10 +67,14 @@ func Save(ctx context.Context, pool *pgxpool.Pool, r reading.Reading, now time.T
 // checkFloor returns why a floor can't be in the building, if it can't. Floors follow US
 // numbering: 1 is the ground floor, -1 and -2 are basements.
 func checkFloor(p place, floor *int) []string {
-	if p.BuildingID == nil || p.Levels == nil {
-		return nil // outdoors the floor is dropped, and unknown levels keep the boundary's -2 to 30
+	if p.BuildingID == nil {
+		return nil // outdoors the floor is dropped
 	}
-	if *floor < -2 || *floor > *p.Levels {
+	if floor == nil {
+		return []string{"floor_required"}
+	}
+	// With unknown levels the boundary check's -2 to 30 is the range.
+	if p.Levels != nil && (*floor < -2 || *floor > *p.Levels) {
 		return []string{"bad_floor"}
 	}
 	return nil

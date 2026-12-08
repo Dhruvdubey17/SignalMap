@@ -172,3 +172,17 @@ func TestAFloorAboveTheBuildingsLevelsIsRejected(t *testing.T) {
 		}
 	}
 }
+
+func TestAMissingFloorInsideABuildingIsRejected(t *testing.T) {
+	pool := fixtureCampus(t)
+	// North Hall has known levels, and Ring Hall (relation 201) doesn't.
+	for _, point := range [][2]float64{{northHallLon, northHallLat}, {-71.0865, 42.3403}} {
+		result, err := Save(context.Background(), pool, honest(point[0], point[1], nil), start)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(result.Reasons, []string{"floor_required"}) {
+			t.Errorf("no floor at %v: reasons = %v, want [floor_required]", point, result.Reasons)
+		}
+	}
+}
