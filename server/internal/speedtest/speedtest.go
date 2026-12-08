@@ -57,6 +57,8 @@ type session struct {
 	uploadStarted bool
 	uploaded      bool
 	uploadMbps    float64
+
+	used bool
 }
 
 // NewStore returns an empty store that reads the time from now.
@@ -267,7 +269,8 @@ func (st *Store) takeTransfer(w http.ResponseWriter) bool {
 	}
 }
 
-// Claim returns what the token's speed test measured, or nil for an unknown token.
+// Claim returns what the token's speed test measured, or nil for an unknown
+// token, and marks the token used: a token makes one reading, accepted or not.
 func (st *Store) Claim(token string) *reading.Session {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -275,6 +278,8 @@ func (st *Store) Claim(token string) *reading.Session {
 	if s == nil {
 		return nil
 	}
+	used := s.used
+	s.used = true
 	var latency time.Duration
 	for i := 1; i < len(s.pings); i++ {
 		if gap := s.pings[i].Sub(s.pings[i-1]); i == 1 || gap < latency {
@@ -284,6 +289,7 @@ func (st *Store) Claim(token string) *reading.Session {
 	return &reading.Session{
 		DeviceID:     s.device,
 		ExpiresAt:    s.created.Add(sessionLife),
+		Used:         used,
 		Pings:        len(s.pings),
 		ProofOK:      s.proofOK,
 		Uploaded:     s.uploaded,

@@ -349,3 +349,17 @@ func TestTheTwentyFirstConcurrentTransferGetsBusy(t *testing.T) {
 		}
 	}
 }
+
+func TestATokenCanBeClaimedOnce(t *testing.T) {
+	store, _, base := start(t, 100_000, 1000)
+	token := strings.TrimPrefix(newTest(t, base, device), base+"/v1/tests/")
+	if s := store.Claim(token); s == nil || s.Used {
+		t.Fatalf("first claim = %+v, want an unused session", s)
+	}
+	if s := store.Claim(token); s == nil || !s.Used {
+		t.Errorf("second claim = %+v, want a used session", s)
+	}
+	if s := store.Claim("feed"); s != nil {
+		t.Errorf("unknown token = %+v, want nil", s)
+	}
+}
