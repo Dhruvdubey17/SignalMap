@@ -1,5 +1,6 @@
 // Package campus reads the OpenStreetMap files the campus comes from. It takes the
-// OSM API's map.json bytes and gives back the buildings in them.
+// Nominatim GeoJSON and OSM API map.json bytes and gives back the campus outline and
+// the buildings in them.
 package campus
 
 import (
@@ -42,7 +43,7 @@ func ParseBuildings(mapJSON []byte) ([]Building, error) {
 	nodes := make(map[int64][2]float64)
 	for _, e := range file.Elements {
 		// A node off the globe is treated as missing, so its ways are skipped.
-		if e.Type == "node" && math.Abs(e.Lat) <= 90 && math.Abs(e.Lon) <= 180 {
+		if e.Type == "node" && onGlobe([2]float64{e.Lon, e.Lat}) {
 			nodes[e.ID] = [2]float64{e.Lon, e.Lat}
 		}
 	}
@@ -95,4 +96,56 @@ func parseLevels(value string) int {
 		return 0
 	}
 	return largest
+}
+
+// ParseOutline returns the campus outline from a Nominatim lookup in GeoJSON: one
+// feature whose geometry is a MultiPolygon. Each polygon is its outer ring, then any holes.
+func ParseOutline(geojson []byte) ([][]Ring, error) {
+	var file struct {
+		Features []struct {
+			Geometry struct {
+				Type        string   `json:"type"`
+				Coordinates [][]Ring `json:"coordinates"`
+			} `json:"geometry"`
+		} `json:"features"`
+	}
+	if err := json.Unmarshal(geojson, &file); err != nil {
+		return nil, fmt.Errorf("parse campus outline: %w", err)
+	}
+	if len(file.Features) != 1 {
+		return nil, fmt.Errorf("campus outline has %d features, want 1", len(file.Features))
+	}
+	geometry := file.Features[0].Geometry
+	if geometry.Type != "MultiPolygon" || len(geometry.Coordinates) == 0 {
+		return nil, fmt.Errorf("campus outline is a %s with %d parts, want a MultiPolygon", geometry.Type, len(geometry.Coordinates))
+	}
+	for _, polygon := range geometry.Coordinates {
+		if len(polygon) == 0 {
+			return nil, fmt.Errorf("campus outline has a polygon with no rings")
+		}
+		for _, ring := range polygon {
+			if !validRing(ring) {
+				return nil, fmt.Errorf("campus outline has a ring that is open, too short or off the globe")
+			}
+		}
+	}
+	return geometry.Coordinates, nil
+}
+
+// validRing reports whether a ring is closed, has at least 4 points and stays on the globe.
+func validRing(ring Ring) bool {
+	if len(ring) < 4 || ring[0] != ring[len(ring)-1] {
+		return false
+	}
+	for _, point := range ring {
+		if !onGlobe(point) {
+			return false
+		}
+	}
+	return true
+}
+
+// onGlobe reports whether a [longitude, latitude] point is a real place.
+func onGlobe(point [2]float64) bool {
+	return math.Abs(point[0]) <= 180 && math.Abs(point[1]) <= 90
 }

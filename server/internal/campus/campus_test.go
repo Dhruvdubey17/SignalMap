@@ -89,3 +89,36 @@ func TestLevelsParseTheLargestWholeNumber(t *testing.T) {
 		}
 	}
 }
+
+func TestTheCampusOutlineIsAMultiPolygon(t *testing.T) {
+	data, err := os.ReadFile("testdata/campus.geojson")
+	if err != nil {
+		t.Fatal(err)
+	}
+	outline, err := ParseOutline(data)
+	if err != nil {
+		t.Fatalf("ParseOutline: %v", err)
+	}
+	if len(outline) != 2 || len(outline[0][0]) != 5 || len(outline[1][0]) != 4 {
+		t.Errorf("outline = %v, want 2 polygons whose outer rings have 5 and 4 points", outline)
+	}
+
+	square := `[[-71.09,42.33],[-71.08,42.33],[-71.08,42.34],[-71.09,42.33]]`
+	feature := func(geometry string) string {
+		return `{"type":"FeatureCollection","features":[{"type":"Feature","geometry":` + geometry + `}]}`
+	}
+	refused := map[string]string{
+		"a Polygon":      feature(`{"type":"Polygon","coordinates":[` + square + `]}`),
+		"a Point":        feature(`{"type":"Point","coordinates":[-71.09,42.33]}`),
+		"no parts":       feature(`{"type":"MultiPolygon","coordinates":[]}`),
+		"an open ring":   feature(`{"type":"MultiPolygon","coordinates":[[[[-71.09,42.33],[-71.08,42.33],[-71.08,42.34],[-71.07,42.34]]]]}`),
+		"no features":    `{"type":"FeatureCollection","features":[]}`,
+		"two features":   `{"type":"FeatureCollection","features":[{"geometry":{"type":"MultiPolygon","coordinates":[[` + square + `]]}},{"geometry":{"type":"MultiPolygon","coordinates":[[` + square + `]]}}]}`,
+		"a point at 200": feature(`{"type":"MultiPolygon","coordinates":[[[[-71.09,42.33],[200,42.33],[-71.08,42.34],[-71.09,42.33]]]]}`),
+	}
+	for name, body := range refused {
+		if got, err := ParseOutline([]byte(body)); err == nil {
+			t.Errorf("%s: ParseOutline = %v, want an error", name, got)
+		}
+	}
+}

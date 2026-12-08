@@ -1,0 +1,16 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {"osm_type": "relation", "osm_id": 1, "display_name": "Made-up University"},
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [
+          [[[-71.0900, 42.3370], [-71.0850, 42.3370], [-71.0850, 42.3420], [-71.0900, 42.3420], [-71.0900, 42.3370]]],
+          [[[-71.0840, 42.3370], [-71.0830, 42.3370], [-71.0830, 42.3380], [-71.0840, 42.3370]]]
+        ]
+      }
+    }
+  ]
+}
