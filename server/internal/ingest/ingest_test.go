@@ -150,3 +150,25 @@ func readingCount(t *testing.T, pool *pgxpool.Pool) int {
 	}
 	return count
 }
+
+func TestAFloorAboveTheBuildingsLevelsIsRejected(t *testing.T) {
+	pool := fixtureCampus(t)
+	tests := []struct {
+		floor int
+		want  []string
+	}{
+		{4, []string{"bad_floor"}},
+		{30, []string{"bad_floor"}},
+		{3, nil},
+		{-2, nil},
+	}
+	for _, tt := range tests {
+		result, err := Save(context.Background(), pool, honest(northHallLon, northHallLat, floor(tt.floor)), start)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(result.Reasons, tt.want) {
+			t.Errorf("floor %d in a 3-level building: reasons = %v, want %v", tt.floor, result.Reasons, tt.want)
+		}
+	}
+}

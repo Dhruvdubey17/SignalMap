@@ -40,8 +40,13 @@ func Save(ctx context.Context, pool *pgxpool.Pool, r reading.Reading, now time.T
 	if err != nil {
 		return Result{}, err
 	}
+	var reasons []string
 	if !p.OnCampus {
-		return Result{Reasons: []string{"off_campus"}}, nil
+		reasons = append(reasons, "off_campus")
+	}
+	reasons = append(reasons, checkFloor(p, r.Floor)...)
+	if len(reasons) > 0 {
+		return Result{Reasons: reasons}, nil
 	}
 	floor := r.Floor
 	if p.BuildingID == nil {
@@ -57,6 +62,18 @@ func Save(ctx context.Context, pool *pgxpool.Pool, r reading.Reading, now time.T
 		return Result{}, fmt.Errorf("commit ingest: %w", err)
 	}
 	return Result{ReadingID: id}, nil
+}
+
+// checkFloor returns why a floor can't be in the building, if it can't. Floors follow US
+// numbering: 1 is the ground floor, -1 and -2 are basements.
+func checkFloor(p place, floor *int) []string {
+	if p.BuildingID == nil || p.Levels == nil {
+		return nil // outdoors the floor is dropped, and unknown levels keep the boundary's -2 to 30
+	}
+	if *floor < -2 || *floor > *p.Levels {
+		return []string{"bad_floor"}
+	}
+	return nil
 }
 
 // locate finds whether a point is on campus, the smallest building it is in, and its cell.
