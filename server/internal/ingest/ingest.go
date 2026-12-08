@@ -90,31 +90,22 @@ func Save(ctx context.Context, pool *pgxpool.Pool, r reading.Reading, now time.T
 	return Result{ReadingID: id, Outlier: flagged}, nil
 }
 
-// flagOutliers rewrites the outlier flag of every reading in the new reading's spot from
-// the last 14 days, so an early reading that looked odd can turn normal as data arrives.
-// It returns the new reading's flag.
+// flagOutliers rewrites the outlier flag of every reading in the new reading's group, so
+// an early reading that looked odd can turn normal as data arrives, and returns the new
+// reading's flag. The group is the spot's last 14 days, or the floor's when the spot has
+// fewer than 5 readings. Outdoors there is no floor to fall back on.
 // shortcut: flags are recomputed only for the group the new reading lands in, upgrade to a periodic sweep if spots go stale with wrong flags.
 func flagOutliers(ctx context.Context, tx pgx.Tx, id int64, buildingID *int64, floor *int, cellX, cellY int, now time.Time) (bool, error) {
-	rows, err := tx.Query(ctx, `
-		SELECT id, download_mbps, upload_mbps, latency_ms FROM readings
-		WHERE building_id IS NOT DISTINCT FROM $1 AND floor IS NOT DISTINCT FROM $2
-		  AND cell_x = $3 AND cell_y = $4 AND measured_at > $5
-		ORDER BY measured_at DESC
-		LIMIT 500`, buildingID, floor, cellX, cellY, now.Add(-14*24*time.Hour))
+	since := now.Add(-14 * 24 * time.Hour)
+	ids, metrics, err := loadGroup(ctx, tx, spotReadings, buildingID, floor, cellX, cellY, since)
 	if err != nil {
-		return false, fmt.Errorf("load the spot's readings: %w", err)
+		return false, err
 	}
-	var ids []int64
-	var metrics []outlier.Metrics
-	var m outlier.Metrics
-	var groupID int64
-	_, err = pgx.ForEachRow(rows, []any{&groupID, &m.DownloadMbps, &m.UploadMbps, &m.LatencyMs}, func() error {
-		ids = append(ids, groupID)
-		metrics = append(metrics, m)
-		return nil
-	})
-	if err != nil {
-		return false, fmt.Errorf("read the spot's readings: %w", err)
+	if len(ids) < 5 && buildingID != nil {
+		ids, metrics, err = loadGroup(ctx, tx, floorReadings, buildingID, floor, since)
+		if err != nil {
+			return false, err
+		}
 	}
 	flags := outlier.FlagReadings(metrics)
 	_, err = tx.Exec(ctx, `UPDATE readings SET outlier = f.flag
@@ -203,6 +194,41 @@ func locate(ctx context.Context, tx pgx.Tx, lon, lat float64) (place, error) {
 		return place{}, fmt.Errorf("locate reading (is the campus loaded?): %w", err)
 	}
 	return p, nil
+}
+
+// spotReadings and floorReadings load a group for flagOutliers, newest 500 first.
+const spotReadings = `
+SELECT id, download_mbps, upload_mbps, latency_ms FROM readings
+WHERE building_id IS NOT DISTINCT FROM $1 AND floor IS NOT DISTINCT FROM $2
+  AND cell_x = $3 AND cell_y = $4 AND measured_at > $5
+ORDER BY measured_at DESC
+LIMIT 500`
+
+const floorReadings = `
+SELECT id, download_mbps, upload_mbps, latency_ms FROM readings
+WHERE building_id = $1 AND floor = $2 AND measured_at > $3
+ORDER BY measured_at DESC
+LIMIT 500`
+
+// loadGroup runs one of the group queries and gives back each reading's id and metrics.
+func loadGroup(ctx context.Context, tx pgx.Tx, query string, args ...any) ([]int64, []outlier.Metrics, error) {
+	rows, err := tx.Query(ctx, query, args...)
+	if err != nil {
+		return nil, nil, fmt.Errorf("load outlier group: %w", err)
+	}
+	var ids []int64
+	var metrics []outlier.Metrics
+	var id int64
+	var m outlier.Metrics
+	_, err = pgx.ForEachRow(rows, []any{&id, &m.DownloadMbps, &m.UploadMbps, &m.LatencyMs}, func() error {
+		ids = append(ids, id)
+		metrics = append(metrics, m)
+		return nil
+	})
+	if err != nil {
+		return nil, nil, fmt.Errorf("read outlier group: %w", err)
+	}
+	return ids, metrics, nil
 }
 
 const insertReading = `

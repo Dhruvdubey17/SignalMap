@@ -307,3 +307,38 @@ func TestAnOutlierIsStoredButLeftOutOfTheMedian(t *testing.T) {
 		t.Errorf("spots = %+v, want one with a 100 Mbps median over 6 readings", list)
 	}
 }
+
+func TestASparseSpotIsJudgedAgainstItsFloor(t *testing.T) {
+	tests := []struct {
+		name        string
+		normal      [2]float64
+		slow        [2]float64
+		wantFlagged bool
+	}{
+		// The slow point is about 33 m north of the others, in another cell.
+		{"inside North Hall", [2]float64{northHallLon, northHallLat}, [2]float64{northHallLon, 42.3388}, true},
+		{"outdoors", [2]float64{outdoorLon, outdoorLat}, [2]float64{outdoorLon, 42.3383}, false},
+	}
+	for _, tt := range tests {
+		pool := fixtureCampus(t)
+		for range 5 {
+			if _, err := Save(context.Background(), pool, honest(tt.normal[0], tt.normal[1], floor(2)), start); err != nil {
+				t.Fatal(err)
+			}
+		}
+		slow := honest(tt.slow[0], tt.slow[1], floor(2))
+		slow.DownloadMbps = 5
+		result, err := Save(context.Background(), pool, slow, start)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _, normalCell := stored(t, pool, result.ReadingID-1)
+		_, _, slowCell := stored(t, pool, result.ReadingID)
+		if normalCell == slowCell {
+			t.Fatalf("%s: both points are in cell %v, want two cells", tt.name, slowCell)
+		}
+		if result.Outlier != tt.wantFlagged {
+			t.Errorf("%s: flagged = %v, want %v", tt.name, result.Outlier, tt.wantFlagged)
+		}
+	}
+}
