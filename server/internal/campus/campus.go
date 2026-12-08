@@ -45,7 +45,7 @@ func ParseBuildings(mapJSON []byte) ([]Building, error) {
 	}
 	var buildings []Building
 	for _, e := range file.Elements {
-		if e.Type != "way" || e.Tags["building"] == "" {
+		if e.Type != "way" || e.Tags["building"] == "" || !closed(e.Nodes) {
 			continue
 		}
 		ring := make(Ring, len(e.Nodes))
@@ -56,4 +56,10 @@ func ParseBuildings(mapJSON []byte) ([]Building, error) {
 		buildings = append(buildings, Building{ID: e.ID, Name: e.Tags["name"], Levels: levels, Outline: ring})
 	}
 	return buildings, nil
+}
+
+// closed reports whether a way ends where it starts and has at least 4 refs, the
+// fewest that make a ring with area (a triangle plus the repeated first node).
+func closed(refs []int64) bool {
+	return len(refs) >= 4 && refs[0] == refs[len(refs)-1]
 }

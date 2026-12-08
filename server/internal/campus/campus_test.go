@@ -42,3 +42,12 @@ func TestClosedBuildingWaysBecomeBuildings(t *testing.T) {
 		t.Error("way 105 has no building tag but became a building")
 	}
 }
+
+func TestAnUnclosedWayIsSkipped(t *testing.T) {
+	buildings := fixtureBuildings(t)
+	for _, id := range []int64{103, 106} { // 103 ends on another node, 106 has only 3 refs
+		if b, ok := buildings[id]; ok {
+			t.Errorf("way %d became a building: %+v", id, b)
+		}
+	}
+}
