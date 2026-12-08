@@ -24,6 +24,7 @@ const (
 	sessionLife = 10 * time.Minute
 	pingsAsked  = 5
 	maxPings    = 10
+	perHour     = 30
 	maxBody     = 4096
 )
 
@@ -92,8 +93,25 @@ func (st *Store) create(w http.ResponseWriter, r *http.Request) {
 	token := hex.EncodeToString(tokenBytes)
 
 	st.mu.Lock()
-	st.sessions[token] = s
+	recent := 0
+	// shortcut: scans every session on each new one, upgrade to a per-device index if live sessions reach the tens of thousands.
+	for t, old := range st.sessions {
+		switch {
+		case s.created.Sub(old.created) >= time.Hour:
+			delete(st.sessions, t) // older than the rate window, so nothing reads it again
+		case old.device == device:
+			recent++
+		}
+	}
+	limited := recent >= perHour
+	if !limited {
+		st.sessions[token] = s
+	}
 	st.mu.Unlock()
+	if limited {
+		writeError(w, http.StatusTooManyRequests, "rate_limited")
+		return
+	}
 
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"token":          token,

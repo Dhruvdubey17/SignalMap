@@ -285,3 +285,31 @@ func TestAShortOrLongUploadIsRefused(t *testing.T) {
 		}
 	}
 }
+
+func TestTheThirtyFirstSessionInAnHourIsRateLimited(t *testing.T) {
+	_, clock, base := start(t, 100_000, 1000)
+	create := func(device string) int {
+		status, _, _ := call(t, "POST", base+"/v1/tests", `{"device_id":"`+device+`"}`)
+		return status
+	}
+	for i := range 30 {
+		if status := create(device); status != http.StatusCreated {
+			t.Fatalf("session %d = %d, want 201", i+1, status)
+		}
+		clock.advance(time.Minute)
+	}
+	if status := create(device); status != http.StatusTooManyRequests {
+		t.Errorf("31st session = %d, want 429", status)
+	}
+	if status := create("7c9e6679-7425-40de-944b-e07fc1f90ae7"); status != http.StatusCreated {
+		t.Errorf("another device = %d, want 201", status)
+	}
+	// An hour after the first session, one slot is free again.
+	clock.advance(30 * time.Minute)
+	if status := create(device); status != http.StatusCreated {
+		t.Errorf("an hour later = %d, want 201", status)
+	}
+	if status := create(device); status != http.StatusTooManyRequests {
+		t.Errorf("and then = %d, want 429", status)
+	}
+}
