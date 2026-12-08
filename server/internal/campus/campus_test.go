@@ -74,6 +74,21 @@ func TestAMultipolygonBuildingJoinsItsOuterWaysIntoRings(t *testing.T) {
 	}
 }
 
+func TestARelationWhoseRingDoesNotCloseIsSkipped(t *testing.T) {
+	buildings := fixtureBuildings(t)
+	skipped := map[int64]string{
+		-203: "its only way is open",
+		-204: "its way is not in the file",
+		-205: "its way names a node not in the file",
+		-206: "one ring closes but the other does not",
+	}
+	for id, why := range skipped {
+		if b, ok := buildings[id]; ok {
+			t.Errorf("relation %d became a building though %s: %+v", -id, why, b)
+		}
+	}
+}
+
 func TestRelationIdsAreStoredNegative(t *testing.T) {
 	buildings := fixtureBuildings(t)
 	// Relation 201 has one closed outer way, 107, which carries no tags of its own.

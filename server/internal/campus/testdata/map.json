@@ -29,6 +29,7 @@
     {"type": "way", "id": 109, "nodes": [11, 12, 13]},
     {"type": "way", "id": 110, "nodes": [11, 14, 13]},
     {"type": "way", "id": 111, "nodes": [15, 16, 17, 15]},
+    {"type": "way", "id": 112, "nodes": [11, 12, 99, 11]},
     {"type": "relation", "id": 201,
      "members": [{"type": "way", "ref": 107, "role": "outer"}],
      "tags": {"type": "multipolygon", "building": "yes", "name": "Ring Hall"}},
@@ -36,6 +37,18 @@
      "members": [{"type": "way", "ref": 109, "role": "outer"},
                  {"type": "way", "ref": 111, "role": "outer"},
                  {"type": "way", "ref": 110, "role": "outer"}],
-     "tags": {"type": "multipolygon", "building": "university", "name": "Twin Hall", "building:levels": "4"}}
+     "tags": {"type": "multipolygon", "building": "university", "name": "Twin Hall", "building:levels": "4"}},
+    {"type": "relation", "id": 203,
+     "members": [{"type": "way", "ref": 109, "role": "outer"}],
+     "tags": {"type": "multipolygon", "building": "yes", "name": "Half Hall"}},
+    {"type": "relation", "id": 204,
+     "members": [{"type": "way", "ref": 999, "role": "outer"}],
+     "tags": {"type": "multipolygon", "building": "yes", "name": "Far Hall"}},
+    {"type": "relation", "id": 205,
+     "members": [{"type": "way", "ref": 112, "role": "outer"}],
+     "tags": {"type": "multipolygon", "building": "yes", "name": "Lost Ring Hall"}},
+    {"type": "relation", "id": 206,
+     "members": [{"type": "way", "ref": 111, "role": "outer"}, {"type": "way", "ref": 109, "role": "outer"}],
+     "tags": {"type": "multipolygon", "building": "yes", "name": "Half Twin Hall"}}
   ]
 }
