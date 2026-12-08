@@ -149,3 +149,22 @@ func TestSignalIsOptionalOnAndroidAndForbiddenOnIOS(t *testing.T) {
 		checkReasons(t, req, validSession(), tt.want)
 	}
 }
+
+func TestAFloorOutsideMinusTwoToThirtyIsRejected(t *testing.T) {
+	tests := []struct {
+		floor *int
+		want  []string
+	}{
+		{nil, nil},
+		{new(-2), nil},
+		{new(1), nil},
+		{new(30), nil},
+		{new(-3), []string{"bad_floor_value"}},
+		{new(31), []string{"bad_floor_value"}},
+	}
+	for _, tt := range tests {
+		req := validRequest()
+		req.Floor = tt.floor
+		checkReasons(t, req, validSession(), tt.want)
+	}
+}

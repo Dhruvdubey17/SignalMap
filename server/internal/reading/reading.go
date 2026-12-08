@@ -68,6 +68,9 @@ func Check(req Request, s *Session, remote netip.Addr, wifi []netip.Prefix, now 
 	if !(req.AccuracyM > 0 && req.AccuracyM <= 40) {
 		reasons = append(reasons, "poor_accuracy")
 	}
+	if req.Floor != nil && (*req.Floor < -2 || *req.Floor > 30) {
+		reasons = append(reasons, "bad_floor_value")
+	}
 	// iOS gives apps no signal value, so one arriving from iOS is forged.
 	if req.Signal != nil && (*req.Signal < 0 || *req.Signal > 100 || req.Platform == "ios") {
 		reasons = append(reasons, "bad_signal")
