@@ -108,3 +108,21 @@ func TestAReadingOlderThanTenMinutesIsRejected(t *testing.T) {
 		checkReasons(t, req, validSession(), tt.want)
 	}
 }
+
+func TestAccuracyWorseThan40mIsRejected(t *testing.T) {
+	tests := []struct {
+		accuracy float64
+		want     []string
+	}{
+		{40, nil},
+		{0.5, nil},
+		{40.5, []string{"poor_accuracy"}},
+		{0, []string{"poor_accuracy"}},
+		{-3, []string{"poor_accuracy"}},
+	}
+	for _, tt := range tests {
+		req := validRequest()
+		req.AccuracyM = tt.accuracy
+		checkReasons(t, req, validSession(), tt.want)
+	}
+}

@@ -65,6 +65,9 @@ func Check(req Request, s *Session, remote netip.Addr, wifi []netip.Prefix, now 
 	if req.MeasuredAt.Sub(now) > time.Minute {
 		reasons = append(reasons, "future")
 	}
+	if !(req.AccuracyM > 0 && req.AccuracyM <= 40) {
+		reasons = append(reasons, "poor_accuracy")
+	}
 	if len(reasons) > 0 {
 		return Reading{}, reasons
 	}
