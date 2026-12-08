@@ -1,7 +1,7 @@
 TEST_DATABASE_URL ?= postgres://postgres:signalmap@localhost:5433/signalmap_test?sslmode=disable
 export GOTOOLCHAIN := local
 
-.PHONY: db check test-integration
+.PHONY: db campus check test-integration
 
 # The init scripts run on a socket-only server first, so db waits for TCP.
 db:
@@ -9,6 +9,10 @@ db:
 	docker start signalmap-db 2>/dev/null || docker run -d --name signalmap-db -p 5433:5432 \
 		-e POSTGRES_PASSWORD=signalmap -e POSTGRES_DB=signalmap signalmap-db
 	until docker exec signalmap-db pg_isready -q -h 127.0.0.1; do sleep 1; done
+
+# shortcut: fetches and parses only, M5 adds loading through store.LoadCampus.
+campus:
+	cd server && go run ./cmd/campus -fetch
 
 check:
 	cd server && test -z "$$(gofmt -l .)" && go vet ./... && golangci-lint run ./... && go test ./...
