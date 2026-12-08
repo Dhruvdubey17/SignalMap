@@ -6,6 +6,7 @@ import (
 	"context"
 	"os"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 	"uuid"
@@ -249,6 +250,23 @@ func TestTheTwentyFirstReadingInAnHourIsRateLimited(t *testing.T) {
 			t.Errorf("21st reading: retry after %v, want 40m", result.RetryAfter)
 		}
 	}
+	if count := readingCount(t, pool); count != 20 {
+		t.Errorf("%d readings stored, want 20", count)
+	}
+}
+
+func TestReadingsSentAtOnceStillStopAtTwenty(t *testing.T) {
+	pool := fixtureCampus(t)
+	r := honest(northHallLon, northHallLat, floor(2))
+	var wg sync.WaitGroup
+	for range 30 {
+		wg.Go(func() {
+			if _, err := Save(context.Background(), pool, r, start); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
 	if count := readingCount(t, pool); count != 20 {
 		t.Errorf("%d readings stored, want 20", count)
 	}

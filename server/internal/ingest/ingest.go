@@ -39,6 +39,10 @@ func Save(ctx context.Context, pool *pgxpool.Pool, r reading.Reading, now time.T
 		return Result{}, fmt.Errorf("begin ingest: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }() // does nothing once committed
+	// One device's readings are saved one at a time, so the rate and travel checks see each other.
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, r.DeviceID.String()); err != nil {
+		return Result{}, fmt.Errorf("lock device: %w", err)
+	}
 	retry, err := checkRate(ctx, tx, r, now)
 	if err != nil {
 		return Result{}, err
