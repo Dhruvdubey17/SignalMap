@@ -59,6 +59,12 @@ func Check(req Request, s *Session, remote netip.Addr, wifi []netip.Prefix, now 
 	if err != nil {
 		reasons = append(reasons, "bad_device_id")
 	}
+	if now.Sub(req.MeasuredAt) > 10*time.Minute {
+		reasons = append(reasons, "stale")
+	}
+	if req.MeasuredAt.Sub(now) > time.Minute {
+		reasons = append(reasons, "future")
+	}
 	if len(reasons) > 0 {
 		return Reading{}, reasons
 	}

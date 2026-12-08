@@ -3,6 +3,7 @@ package reading
 import (
 	"net/netip"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 	"uuid"
@@ -64,5 +65,46 @@ func TestAValidReadingPasses(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("reading = %+v, want %+v", got, want)
+	}
+}
+
+// checkReasons runs Check on the request and session and compares the reasons.
+func checkReasons(t *testing.T, req Request, s *Session, want []string) {
+	t.Helper()
+	_, got := Check(req, s, phone, nil, now)
+	if !slices.Equal(got, want) {
+		t.Errorf("reasons = %v, want %v", got, want)
+	}
+}
+
+func TestAReadingFromTheFutureIsRejected(t *testing.T) {
+	tests := []struct {
+		ahead time.Duration
+		want  []string
+	}{
+		{time.Minute, nil},
+		{time.Minute + time.Second, []string{"future"}},
+		{time.Hour, []string{"future"}},
+	}
+	for _, tt := range tests {
+		req := validRequest()
+		req.MeasuredAt = now.Add(tt.ahead)
+		checkReasons(t, req, validSession(), tt.want)
+	}
+}
+
+func TestAReadingOlderThanTenMinutesIsRejected(t *testing.T) {
+	tests := []struct {
+		age  time.Duration
+		want []string
+	}{
+		{10 * time.Minute, nil},
+		{10*time.Minute + time.Second, []string{"stale"}},
+		{24 * time.Hour, []string{"stale"}},
+	}
+	for _, tt := range tests {
+		req := validRequest()
+		req.MeasuredAt = now.Add(-tt.age)
+		checkReasons(t, req, validSession(), tt.want)
 	}
 }
