@@ -51,7 +51,11 @@ export function buildReading(input: ReadingInput): BuildResult {
       lon: location.longitude,
       accuracy_m: location.accuracy,
       floor: input.floor,
-      signal: network.details?.strength ?? null,
+      // iOS gives apps no signal value, and the server refuses one from iOS as forged.
+      signal:
+        input.platform === "android"
+          ? (network.details?.strength ?? null)
+          : null,
       platform: input.platform,
       network: "wifi",
     },

@@ -53,3 +53,20 @@ test.each([
     reason: "no_location",
   });
 });
+
+test.each([
+  { platform: "android", details: { strength: 71 }, signal: 71 },
+  { platform: "android", details: {}, signal: null },
+  { platform: "android", details: null, signal: null },
+  { platform: "ios", details: { strength: 71 }, signal: null },
+] as const)(
+  "on $platform with details $details the signal sent is $signal",
+  ({ platform, details, signal }) => {
+    const result = buildReading({
+      ...input,
+      platform,
+      network: { type: "wifi", details },
+    });
+    expect(result.ok && result.body.signal).toBe(signal);
+  },
+);
