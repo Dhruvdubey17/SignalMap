@@ -74,3 +74,25 @@ func TestFewerThanFiveValuesFlagNothing(t *testing.T) {
 		}
 	}
 }
+
+func TestHighLatencyAloneIsEnoughToFlag(t *testing.T) {
+	tests := []struct {
+		name   string
+		change func(*Metrics)
+	}{
+		{"twenty times the latency", func(m *Metrics) { m.LatencyMs *= 20 }},
+		{"a twentieth of the upload", func(m *Metrics) { m.UploadMbps /= 20 }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			readings := group()
+			tt.change(&readings[6])
+			got := FlagReadings(readings)
+			want := make([]bool, len(readings))
+			want[6] = true
+			if !slices.Equal(got, want) {
+				t.Errorf("FlagReadings = %v, want %v", got, want)
+			}
+		})
+	}
+}

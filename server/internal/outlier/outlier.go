@@ -17,11 +17,17 @@ type Metrics struct {
 // FlagReadings reports, for each reading, whether any of its metrics is an outlier.
 // Speeds and latency spread by ratios, so the scores are taken on their logs.
 func FlagReadings(readings []Metrics) []bool {
-	logs := make([]float64, len(readings))
+	n := len(readings)
+	down, up, lat := make([]float64, n), make([]float64, n), make([]float64, n)
 	for i, r := range readings {
-		logs[i] = math.Log(r.DownloadMbps)
+		down[i], up[i], lat[i] = math.Log(r.DownloadMbps), math.Log(r.UploadMbps), math.Log(r.LatencyMs)
 	}
-	return Flag(logs)
+	downFlags, upFlags, latFlags := Flag(down), Flag(up), Flag(lat)
+	flags := make([]bool, n)
+	for i := range flags {
+		flags[i] = downFlags[i] || upFlags[i] || latFlags[i]
+	}
+	return flags
 }
 
 // Flag reports, for each value, whether its modified z-score (Iglewicz and Hoaglin,
