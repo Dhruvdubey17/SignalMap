@@ -261,3 +261,38 @@ func TestAReadingOverTheHourlyLimitGetsRetryAfterInWholeSeconds(t *testing.T) {
 		t.Errorf("POST /v1/readings = %d %s, want 429 with retry_after_s 1800", status, body)
 	}
 }
+
+func TestBuildingsComeBackWithTheirOutlines(t *testing.T) {
+	base, pool := fixtureServer(t)
+	var want int
+	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM buildings`).Scan(&want); err != nil {
+		t.Fatal(err)
+	}
+	status, body := call(t, "GET", base+"/v1/buildings", "")
+	var list []struct {
+		ID      int64   `json:"id"`
+		Name    *string `json:"name"`
+		Levels  *int    `json:"levels"`
+		Outline struct {
+			Type        string          `json:"type"`
+			Coordinates [][][][]float64 `json:"coordinates"`
+		} `json:"outline"`
+	}
+	if err := json.Unmarshal([]byte(body), &list); err != nil || status != http.StatusOK {
+		t.Fatalf("GET /v1/buildings = %d %s (%v), want 200 and a list", status, body, err)
+	}
+	if len(list) != want || want == 0 {
+		t.Fatalf("got %d buildings, want the %d loaded", len(list), want)
+	}
+	for _, b := range list {
+		if b.Outline.Type != "MultiPolygon" || len(b.Outline.Coordinates) == 0 {
+			t.Errorf("building %d outline = %+v, want a MultiPolygon", b.ID, b.Outline)
+		}
+		if b.ID == 101 && (b.Name == nil || *b.Name != "North Hall" || b.Levels == nil || *b.Levels != 3) {
+			t.Errorf("building 101 = %v %v, want North Hall with 3 levels", b.Name, b.Levels)
+		}
+		if b.ID == 102 && (b.Name != nil || b.Levels != nil) {
+			t.Errorf("building 102 = %v %v, want no name and no levels", b.Name, b.Levels)
+		}
+	}
+}

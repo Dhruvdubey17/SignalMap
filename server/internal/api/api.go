@@ -19,6 +19,7 @@ import (
 	"github.com/Dhruvdubey17/SignalMap/server/internal/reading"
 	"github.com/Dhruvdubey17/SignalMap/server/internal/speedtest"
 	"github.com/Dhruvdubey17/SignalMap/server/internal/spots"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -39,6 +40,7 @@ func Routes(pool *pgxpool.Pool, tests *speedtest.Store, hub *live.Hub, wifi []ne
 	hub.Register(mux)
 	mux.HandleFunc("POST /v1/readings", h.postReading)
 	mux.HandleFunc("GET /v1/spots", h.listSpots)
+	mux.HandleFunc("GET /v1/buildings", h.listBuildings)
 	mux.HandleFunc("GET /healthz", h.healthz)
 	return mux
 }
@@ -150,6 +152,30 @@ func parseFilter(q url.Values) (spots.Filter, bool) {
 		return f, true
 	}
 	return f, false
+}
+
+// building is one entry of GET /v1/buildings. Name and Levels are null when OSM doesn't say.
+type building struct {
+	ID      int64           `json:"id"`
+	Name    *string         `json:"name"`
+	Levels  *int            `json:"levels"`
+	Outline json.RawMessage `json:"outline"`
+}
+
+func (h *handlers) listBuildings(w http.ResponseWriter, r *http.Request) {
+	rows, err := h.pool.Query(r.Context(), `SELECT id, name, levels, ST_AsGeoJSON(outline) FROM buildings ORDER BY id`)
+	if err != nil {
+		slog.Error("list buildings", "err", err)
+		writeError(w, http.StatusInternalServerError, "internal")
+		return
+	}
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[building])
+	if err != nil {
+		slog.Error("read buildings", "err", err)
+		writeError(w, http.StatusInternalServerError, "internal")
+		return
+	}
+	writeJSON(w, http.StatusOK, list)
 }
 
 func (h *handlers) healthz(w http.ResponseWriter, r *http.Request) {
