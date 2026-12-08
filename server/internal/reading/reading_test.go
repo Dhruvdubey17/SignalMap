@@ -168,3 +168,19 @@ func TestAFloorOutsideMinusTwoToThirtyIsRejected(t *testing.T) {
 		checkReasons(t, req, validSession(), tt.want)
 	}
 }
+
+func TestCellularReadingsAreRejected(t *testing.T) {
+	tests := []struct {
+		network string
+		want    []string
+	}{
+		{"wifi", nil},
+		{"cellular", []string{"not_wifi"}},
+		{"", []string{"not_wifi"}},
+	}
+	for _, tt := range tests {
+		req := validRequest()
+		req.Network = tt.network
+		checkReasons(t, req, validSession(), tt.want)
+	}
+}

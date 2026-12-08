@@ -75,6 +75,9 @@ func Check(req Request, s *Session, remote netip.Addr, wifi []netip.Prefix, now 
 	if req.Signal != nil && (*req.Signal < 0 || *req.Signal > 100 || req.Platform == "ios") {
 		reasons = append(reasons, "bad_signal")
 	}
+	if req.Network != "wifi" {
+		reasons = append(reasons, "not_wifi")
+	}
 	if len(reasons) > 0 {
 		return Reading{}, reasons
 	}
