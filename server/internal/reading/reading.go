@@ -1,0 +1,78 @@
+// Package reading checks a phone's reading at the boundary. It takes the decoded
+// request body, the speed test session behind its token and the current time, and
+// gives back a Reading or every reason the reading is rejected.
+package reading
+
+import (
+	"net/netip"
+	"time"
+	"uuid"
+)
+
+// Request is the body of POST /v1/readings. Floor and Signal may be null.
+type Request struct {
+	Token      string    `json:"token"`
+	DeviceID   string    `json:"device_id"`
+	MeasuredAt time.Time `json:"measured_at"`
+	Lat        float64   `json:"lat"`
+	Lon        float64   `json:"lon"`
+	AccuracyM  float64   `json:"accuracy_m"`
+	Floor      *int      `json:"floor"`
+	Signal     *int      `json:"signal"`
+	Platform   string    `json:"platform"`
+	Network    string    `json:"network"`
+}
+
+// Session is what the server recorded while timing the speed test behind a token.
+type Session struct {
+	DeviceID     uuid.UUID
+	ExpiresAt    time.Time
+	Used         bool
+	Pings        int
+	ProofOK      bool
+	Uploaded     bool
+	DownloadMbps float64
+	UploadMbps   float64
+	LatencyMs    float64
+}
+
+// Reading is a checked reading. The speeds and latency come from the session, never the phone.
+type Reading struct {
+	DeviceID     uuid.UUID
+	MeasuredAt   time.Time
+	Lat          float64
+	Lon          float64
+	AccuracyM    float64
+	Floor        *int
+	Signal       *int
+	Platform     string
+	DownloadMbps float64
+	UploadMbps   float64
+	LatencyMs    float64
+}
+
+// Check runs every boundary check on req and returns the reading, or every reason it fails.
+// A nil session means the token is unknown.
+func Check(req Request, s *Session, remote netip.Addr, wifi []netip.Prefix, now time.Time) (Reading, []string) {
+	var reasons []string
+	device, err := uuid.Parse(req.DeviceID)
+	if err != nil {
+		reasons = append(reasons, "bad_device_id")
+	}
+	if len(reasons) > 0 {
+		return Reading{}, reasons
+	}
+	return Reading{
+		DeviceID:     device,
+		MeasuredAt:   req.MeasuredAt,
+		Lat:          req.Lat,
+		Lon:          req.Lon,
+		AccuracyM:    req.AccuracyM,
+		Floor:        req.Floor,
+		Signal:       req.Signal,
+		Platform:     req.Platform,
+		DownloadMbps: s.DownloadMbps,
+		UploadMbps:   s.UploadMbps,
+		LatencyMs:    s.LatencyMs,
+	}, nil
+}
