@@ -78,9 +78,7 @@ func Check(req Request, s *Session, remote netip.Addr, wifi []netip.Prefix, now 
 	if req.Network != "wifi" {
 		reasons = append(reasons, "not_wifi")
 	}
-	if s.Pings < 3 || !s.ProofOK || !s.Uploaded {
-		reasons = append(reasons, "test_incomplete")
-	}
+	reasons = append(reasons, checkSession(s, device, now)...)
 	if len(reasons) > 0 {
 		return Reading{}, reasons
 	}
@@ -97,4 +95,26 @@ func Check(req Request, s *Session, remote netip.Addr, wifi []netip.Prefix, now 
 		UploadMbps:   s.UploadMbps,
 		LatencyMs:    s.LatencyMs,
 	}, nil
+}
+
+// checkSession returns the reasons the token's speed test can't back this reading.
+func checkSession(s *Session, device uuid.UUID, now time.Time) []string {
+	if s == nil {
+		return []string{"unknown_token"}
+	}
+	var reasons []string
+	if !now.Before(s.ExpiresAt) {
+		reasons = append(reasons, "token_expired")
+	}
+	// A token makes one reading, whether it was accepted or not.
+	if s.Used {
+		reasons = append(reasons, "token_used")
+	}
+	if s.DeviceID != device {
+		reasons = append(reasons, "token_device_mismatch")
+	}
+	if s.Pings < 3 || !s.ProofOK || !s.Uploaded {
+		reasons = append(reasons, "test_incomplete")
+	}
+	return reasons
 }

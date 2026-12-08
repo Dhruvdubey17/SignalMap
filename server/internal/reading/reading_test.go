@@ -205,3 +205,27 @@ func TestAnIncompleteTestIsRejected(t *testing.T) {
 		})
 	}
 }
+
+func TestABadTokenIsRejected(t *testing.T) {
+	expired := validSession()
+	expired.ExpiresAt = now
+	used := validSession()
+	used.Used = true
+	otherDevice := validSession()
+	otherDevice.DeviceID = uuid.MustParse("6f1c8a3e-2b4d-4e5f-8a9b-0c1d2e3f4a5b")
+	tests := []struct {
+		name    string
+		session *Session
+		want    []string
+	}{
+		{"unknown", nil, []string{"unknown_token"}},
+		{"expired", expired, []string{"token_expired"}},
+		{"used", used, []string{"token_used"}},
+		{"another device's", otherDevice, []string{"token_device_mismatch"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkReasons(t, validRequest(), tt.session, tt.want)
+		})
+	}
+}
