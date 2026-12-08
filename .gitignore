@@ -1,0 +1,7 @@
+DevTools/
+data/
+node_modules/
+.expo/
+mobile/ios/
+mobile/android/
+*.test
