@@ -54,3 +54,18 @@ func TestHealthzFailsWhenTheDatabaseIsDown(t *testing.T) {
 		t.Errorf("GET /healthz = %d %s, want 503", status, body)
 	}
 }
+
+func TestBadQueryParametersAreBadRequests(t *testing.T) {
+	base := downServer(t)
+	for _, query := range []string{
+		"limit=0", "limit=201", "limit=ten",
+		"min_devices=0", "min_devices=-1", "min_devices=two",
+		"sort=speed", "sort=DOWNLOAD",
+		"building=snell", "floor=2.5",
+	} {
+		status, body := call(t, "GET", base+"/v1/spots?"+query, "")
+		if status != http.StatusBadRequest || !strings.Contains(body, `"bad_query"`) {
+			t.Errorf("GET /v1/spots?%s = %d %s, want 400 bad_query", query, status, body)
+		}
+	}
+}
