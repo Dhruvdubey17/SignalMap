@@ -184,3 +184,24 @@ func TestCellularReadingsAreRejected(t *testing.T) {
 		checkReasons(t, req, validSession(), tt.want)
 	}
 }
+
+func TestAnIncompleteTestIsRejected(t *testing.T) {
+	tests := []struct {
+		name   string
+		change func(*Session)
+		want   []string
+	}{
+		{"three pings are enough", func(s *Session) { s.Pings = 3 }, nil},
+		{"two pings", func(s *Session) { s.Pings = 2 }, []string{"test_incomplete"}},
+		{"no matching proof", func(s *Session) { s.ProofOK = false }, []string{"test_incomplete"}},
+		{"no upload", func(s *Session) { s.Uploaded = false }, []string{"test_incomplete"}},
+		{"nothing done", func(s *Session) { *s = Session{DeviceID: s.DeviceID, ExpiresAt: s.ExpiresAt} }, []string{"test_incomplete"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := validSession()
+			tt.change(s)
+			checkReasons(t, validRequest(), s, tt.want)
+		})
+	}
+}

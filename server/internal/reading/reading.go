@@ -78,6 +78,9 @@ func Check(req Request, s *Session, remote netip.Addr, wifi []netip.Prefix, now 
 	if req.Network != "wifi" {
 		reasons = append(reasons, "not_wifi")
 	}
+	if s.Pings < 3 || !s.ProofOK || !s.Uploaded {
+		reasons = append(reasons, "test_incomplete")
+	}
 	if len(reasons) > 0 {
 		return Reading{}, reasons
 	}
