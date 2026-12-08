@@ -1,6 +1,7 @@
 package main
 
 import (
+	"math"
 	"testing"
 
 	"github.com/Dhruvdubey17/SignalMap/server/internal/campus"
@@ -26,5 +27,30 @@ func TestPointInPolygon(t *testing.T) {
 		if got := pointInPolygon(c.point, shape); got != c.want {
 			t.Errorf("%s: pointInPolygon(%v) = %v, want %v", c.name, c.point, got, c.want)
 		}
+	}
+}
+
+func TestPercentileOfAKnownList(t *testing.T) {
+	values := []float64{7, 1, 10, 3, 5, 2, 9, 4, 8, 6} // 1 to 10, out of order
+	cases := []struct {
+		p    float64
+		want float64
+	}{
+		{0, 1},
+		{0.5, 5.5},
+		{0.9, 9.1},
+		{0.95, 9.55},
+		{1, 10},
+	}
+	for _, c := range cases {
+		if got := percentile(values, c.p); math.Abs(got-c.want) > 1e-9 {
+			t.Errorf("percentile(%v) = %v, want %v", c.p, got, c.want)
+		}
+	}
+	if values[0] != 7 {
+		t.Errorf("percentile sorted the caller's slice: %v", values)
+	}
+	if got := percentile([]float64{42}, 0.95); got != 42 {
+		t.Errorf("percentile of one value = %v, want 42", got)
 	}
 }
