@@ -38,7 +38,8 @@ func (h *Hub) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/live", h.serve)
 }
 
-// Broadcast queues spot for every subscriber.
+// Broadcast queues spot for every subscriber without waiting on any of them.
+// A subscriber whose queue is full is dropped, and its connection closed as too slow.
 func (h *Hub) Broadcast(spot spots.Spot) error {
 	msg, err := json.Marshal(struct {
 		Type string     `json:"type"`
@@ -50,7 +51,12 @@ func (h *Hub) Broadcast(spot spots.Spot) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for ch := range h.subs {
-		ch <- msg
+		select {
+		case ch <- msg:
+		default:
+			delete(h.subs, ch)
+			close(ch)
+		}
 	}
 	return nil
 }
@@ -80,7 +86,11 @@ func (h *Hub) serve(w http.ResponseWriter, r *http.Request) {
 		select {
 		case <-ctx.Done():
 			return
-		case msg := <-ch:
+		case msg, ok := <-ch:
+			if !ok {
+				_ = c.Close(websocket.StatusPolicyViolation, "too slow") // dropped either way
+				return
+			}
 			wctx, cancel := context.WithTimeout(ctx, writeTimeout)
 			err := c.Write(wctx, websocket.MessageText, msg)
 			cancel()

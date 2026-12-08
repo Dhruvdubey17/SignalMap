@@ -122,3 +122,30 @@ func TestEverySubscriberReceivesTheSameSpot(t *testing.T) {
 		}
 	}
 }
+
+func TestASlowSubscriberIsDroppedWithoutBlockingOthers(t *testing.T) {
+	ctx := testContext(t)
+	h, url := startHub(t)
+	slow := h.subscribe() // never read, like a phone on a stalled network
+	fast := dial(t, ctx, url)
+	waitForSubscribers(t, h, 2)
+
+	want := spotMessage(t, snell)
+	for i := range queueSize + 1 {
+		if err := h.Broadcast(snell); err != nil {
+			t.Fatal(err)
+		}
+		if got := readMessage(t, ctx, fast); got != want {
+			t.Fatalf("message %d to the fast subscriber:\n got %s\nwant %s", i, got, want)
+		}
+	}
+
+	queued := 0
+	for range slow {
+		queued++
+	}
+	if queued != queueSize {
+		t.Errorf("the slow subscriber's queue held %d messages when it was closed, want %d", queued, queueSize)
+	}
+	waitForSubscribers(t, h, 1)
+}
