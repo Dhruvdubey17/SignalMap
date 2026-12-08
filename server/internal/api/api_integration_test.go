@@ -242,3 +242,22 @@ func TestARejectedReadingBroadcastsNothing(t *testing.T) {
 		t.Errorf("first live spot = %+v, want the accepted reading's %+v", live, got.Spot)
 	}
 }
+
+func TestAReadingOverTheHourlyLimitGetsRetryAfterInWholeSeconds(t *testing.T) {
+	base, pool := fixtureServer(t)
+	device := "0b7e4c2a-5f1d-4c3e-9a8b-2d6f1e0c4b9a"
+	token := phoneTest(t, base, device)
+	// 20 readings received half an hour ago, so the oldest leaves the hour in just under 1800 s.
+	_, err := pool.Exec(context.Background(), `
+		INSERT INTO readings (device_id, measured_at, received_at, cell_x, cell_y, accuracy_m,
+		                      download_mbps, upload_mbps, latency_ms, platform)
+		SELECT $1, $2, $2, 0, 0, 10, 100, 50, 15, 'android' FROM generate_series(1, 20)`,
+		device, time.Now().Add(-30*time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	status, body := call(t, "POST", base+"/v1/readings", readingBody(token, device, northHallLon, northHallLat))
+	if status != http.StatusTooManyRequests || body != `{"error":"rate_limited","retry_after_s":1800}`+"\n" {
+		t.Errorf("POST /v1/readings = %d %s, want 429 with retry_after_s 1800", status, body)
+	}
+}
