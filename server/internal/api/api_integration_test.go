@@ -26,8 +26,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// A point inside North Hall (way 101, 3 levels) on the fixture campus in internal/campus/testdata.
-const northHallLon, northHallLat = -71.0885, 42.3385
+// Points on and off the fixture campus in internal/campus/testdata.
+const (
+	northHallLon, northHallLat = -71.0885, 42.3385 // inside North Hall (way 101, 3 levels)
+	offCampusLon, offCampusLat = -71.1000, 42.3500
+)
 
 // fixtureServer serves every route over a test database holding the fixture campus
 // and no readings. It returns the server's URL and the pool.
@@ -204,5 +207,38 @@ func TestAPhoneTestShowsUpOnTheLiveMap(t *testing.T) {
 	}
 	if len(list) != 1 || !reflect.DeepEqual(list[0], *got.Spot) {
 		t.Errorf("GET /v1/spots = %s, want just %+v", body, *got.Spot)
+	}
+}
+
+func TestARejectedReadingBroadcastsNothing(t *testing.T) {
+	base, _ := fixtureServer(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	messages := subscribe(t, ctx, base)
+
+	device := "0b7e4c2a-5f1d-4c3e-9a8b-2d6f1e0c4b9a"
+	token := phoneTest(t, base, device)
+	status, body := call(t, "POST", base+"/v1/readings", readingBody(token, device, offCampusLon, offCampusLat))
+	if status != http.StatusUnprocessableEntity || body != `{"error":"rejected","reasons":["off_campus"]}`+"\n" {
+		t.Errorf("off campus: POST /v1/readings = %d %s, want 422 off_campus", status, body)
+	}
+	status, body = call(t, "POST", base+"/v1/readings", readingBody("feed", device, northHallLon, northHallLat))
+	if status != http.StatusUnprocessableEntity || body != `{"error":"rejected","reasons":["unknown_token"]}`+"\n" {
+		t.Errorf("unknown token: POST /v1/readings = %d %s, want 422 unknown_token", status, body)
+	}
+
+	// An accepted reading afterwards must be the first message to arrive.
+	other := "6f1e0c4b-9a8b-4c3e-8d2f-0b7e4c2a5f1d"
+	token = phoneTest(t, base, other)
+	status, body = call(t, "POST", base+"/v1/readings", readingBody(token, other, northHallLon, northHallLat))
+	if status != http.StatusCreated {
+		t.Fatalf("POST /v1/readings = %d %s, want 201", status, body)
+	}
+	var got accepted
+	if err := json.Unmarshal([]byte(body), &got); err != nil {
+		t.Fatal(err)
+	}
+	if live := nextSpot(t, messages); got.Spot == nil || !reflect.DeepEqual(live, *got.Spot) {
+		t.Errorf("first live spot = %+v, want the accepted reading's %+v", live, got.Spot)
 	}
 }
