@@ -13,3 +13,11 @@ export function freshness(lastSeen: string, now: Date): Freshness {
   if (age < DAY) return "recent";
   return "old";
 }
+
+export function agoText(lastSeen: string, now: Date): string {
+  const age = now.getTime() - Date.parse(lastSeen);
+  if (age < MINUTE) return "just now";
+  if (age < HOUR) return `${Math.floor(age / MINUTE)} min ago`;
+  if (age < DAY) return `${Math.floor(age / HOUR)} h ago`;
+  return `${Math.floor(age / DAY)} d ago`;
+}
