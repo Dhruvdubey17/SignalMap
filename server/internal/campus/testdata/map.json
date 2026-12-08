@@ -1,0 +1,26 @@
+{
+  "version": "0.6",
+  "generator": "made-up fixture for tests",
+  "elements": [
+    {"type": "node", "id": 1, "lat": 42.3380, "lon": -71.0890},
+    {"type": "node", "id": 2, "lat": 42.3380, "lon": -71.0880},
+    {"type": "node", "id": 3, "lat": 42.3390, "lon": -71.0880},
+    {"type": "node", "id": 4, "lat": 42.3390, "lon": -71.0890},
+    {"type": "node", "id": 5, "lat": 42.3400, "lon": -71.0870},
+    {"type": "node", "id": 6, "lat": 42.3400, "lon": -71.0860},
+    {"type": "node", "id": 7, "lat": 42.3410, "lon": -71.0865},
+    {"type": "node", "id": 8, "lat": 91.0000, "lon": -71.0865},
+    {"type": "way", "id": 101, "nodes": [1, 2, 3, 4, 1],
+     "tags": {"building": "university", "name": "North Hall", "building:levels": "3"}},
+    {"type": "way", "id": 102, "nodes": [5, 6, 7, 5], "tags": {"building": "yes"}},
+    {"type": "way", "id": 103, "nodes": [1, 2, 3, 4], "tags": {"building": "yes", "name": "Open Hall"}},
+    {"type": "way", "id": 104, "nodes": [1, 2, 99, 1], "tags": {"building": "yes", "name": "Lost Hall"}},
+    {"type": "way", "id": 105, "nodes": [1, 2, 3, 1], "tags": {"highway": "footway"}},
+    {"type": "way", "id": 106, "nodes": [1, 2, 1], "tags": {"building": "yes", "name": "Flat Hall"}},
+    {"type": "way", "id": 107, "nodes": [5, 6, 7, 5]},
+    {"type": "way", "id": 108, "nodes": [5, 6, 8, 5], "tags": {"building": "yes", "name": "Polar Hall"}},
+    {"type": "relation", "id": 201,
+     "members": [{"type": "way", "ref": 107, "role": "outer"}],
+     "tags": {"type": "multipolygon", "building": "yes", "name": "Ring Hall"}}
+  ]
+}

@@ -1,0 +1,59 @@
+// Package campus reads the OpenStreetMap files the campus comes from. It takes the
+// OSM API's map.json bytes and gives back the buildings in them.
+package campus
+
+import (
+	"encoding/json"
+	"fmt"
+	"strconv"
+)
+
+// Ring is a closed outline of [longitude, latitude] points, in GeoJSON order.
+type Ring [][2]float64
+
+// Building is one closed OSM building way. Levels is 0 when unknown.
+type Building struct {
+	ID      int64
+	Name    string
+	Levels  int
+	Outline Ring
+}
+
+// element is a node or a way from map.json, with only the fields we read.
+type element struct {
+	Type  string            `json:"type"`
+	ID    int64             `json:"id"`
+	Lat   float64           `json:"lat"`
+	Lon   float64           `json:"lon"`
+	Nodes []int64           `json:"nodes"`
+	Tags  map[string]string `json:"tags"`
+}
+
+// ParseBuildings returns every building way in an OSM API map.json file.
+func ParseBuildings(mapJSON []byte) ([]Building, error) {
+	var file struct {
+		Elements []element `json:"elements"`
+	}
+	if err := json.Unmarshal(mapJSON, &file); err != nil {
+		return nil, fmt.Errorf("parse map.json: %w", err)
+	}
+	nodes := make(map[int64][2]float64)
+	for _, e := range file.Elements {
+		if e.Type == "node" {
+			nodes[e.ID] = [2]float64{e.Lon, e.Lat}
+		}
+	}
+	var buildings []Building
+	for _, e := range file.Elements {
+		if e.Type != "way" || e.Tags["building"] == "" {
+			continue
+		}
+		ring := make(Ring, len(e.Nodes))
+		for i, id := range e.Nodes {
+			ring[i] = nodes[id]
+		}
+		levels, _ := strconv.Atoi(e.Tags["building:levels"])
+		buildings = append(buildings, Building{ID: e.ID, Name: e.Tags["name"], Levels: levels, Outline: ring})
+	}
+	return buildings, nil
+}

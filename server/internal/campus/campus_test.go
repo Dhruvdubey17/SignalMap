@@ -1,0 +1,44 @@
+package campus
+
+import (
+	"os"
+	"reflect"
+	"testing"
+)
+
+// fixtureBuildings parses testdata/map.json, a made-up OSM file with one way for
+// each parsing rule, and returns the buildings by way id.
+func fixtureBuildings(t *testing.T) map[int64]Building {
+	t.Helper()
+	data, err := os.ReadFile("testdata/map.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	buildings, err := ParseBuildings(data)
+	if err != nil {
+		t.Fatalf("ParseBuildings: %v", err)
+	}
+	byID := make(map[int64]Building)
+	for _, b := range buildings {
+		byID[b.ID] = b
+	}
+	return byID
+}
+
+func TestClosedBuildingWaysBecomeBuildings(t *testing.T) {
+	buildings := fixtureBuildings(t)
+	want := []Building{
+		{ID: 101, Name: "North Hall", Levels: 3, Outline: Ring{
+			{-71.0890, 42.3380}, {-71.0880, 42.3380}, {-71.0880, 42.3390}, {-71.0890, 42.3390}, {-71.0890, 42.3380},
+		}},
+		{ID: 102, Outline: Ring{{-71.0870, 42.3400}, {-71.0860, 42.3400}, {-71.0865, 42.3410}, {-71.0870, 42.3400}}},
+	}
+	for _, w := range want {
+		if got := buildings[w.ID]; !reflect.DeepEqual(got, w) {
+			t.Errorf("way %d = %+v, want %+v", w.ID, got, w)
+		}
+	}
+	if _, ok := buildings[105]; ok {
+		t.Error("way 105 has no building tag but became a building")
+	}
+}
