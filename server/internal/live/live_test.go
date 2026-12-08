@@ -104,3 +104,21 @@ func TestASubscriberReceivesABroadcastSpot(t *testing.T) {
 		t.Errorf("message:\n got %s\nwant %s", got, want)
 	}
 }
+
+func TestEverySubscriberReceivesTheSameSpot(t *testing.T) {
+	ctx := testContext(t)
+	h, url := startHub(t)
+	conns := []*websocket.Conn{dial(t, ctx, url), dial(t, ctx, url), dial(t, ctx, url)}
+	waitForSubscribers(t, h, len(conns))
+
+	if err := h.Broadcast(snell); err != nil {
+		t.Fatal(err)
+	}
+
+	want := spotMessage(t, snell)
+	for i, c := range conns {
+		if got := readMessage(t, ctx, c); got != want {
+			t.Errorf("subscriber %d:\n got %s\nwant %s", i, got, want)
+		}
+	}
+}
