@@ -186,3 +186,19 @@ func TestAMissingFloorInsideABuildingIsRejected(t *testing.T) {
 		}
 	}
 }
+
+func TestABuildingDrawnAsBothAWayAndARelationResolvesToTheRelation(t *testing.T) {
+	pool := fixtureCampus(t)
+	// Way 102 and relation 201 (Ring Hall) share one outline, as Davenport Commons A does in the real data.
+	result, err := Save(context.Background(), pool, honest(-71.0865, 42.3403, floor(1)), start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Reasons != nil {
+		t.Fatalf("rejected: %v", result.Reasons)
+	}
+	building, _, _ := stored(t, pool, result.ReadingID)
+	if building == nil || *building != -201 {
+		t.Errorf("building = %v, want -201", building)
+	}
+}
