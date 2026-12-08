@@ -1,8 +1,10 @@
 package main
 
 import (
+	"io"
 	"math"
 	"slices"
+	"time"
 
 	"github.com/Dhruvdubey17/SignalMap/server/internal/campus"
 )
@@ -37,4 +39,24 @@ func percentile(values []float64, p float64) float64 {
 		return sorted[low]
 	}
 	return sorted[low] + (rank-float64(low))*(sorted[low+1]-sorted[low])
+}
+
+// throttledReader reads from r no faster than mbps, in small chunks so the rate holds
+// within a transfer and not only at its end. Each read waits until its bytes are due.
+type throttledReader struct {
+	r     io.Reader
+	mbps  float64
+	start time.Time
+	n     int64
+}
+
+func (t *throttledReader) Read(p []byte) (int, error) {
+	if t.start.IsZero() {
+		t.start = time.Now()
+	}
+	n, err := t.r.Read(p[:min(len(p), 4096)])
+	t.n += int64(n)
+	due := time.Duration(float64(t.n) * 8 / (t.mbps * 1e6) * float64(time.Second))
+	time.Sleep(time.Until(t.start.Add(due)))
+	return n, err
 }

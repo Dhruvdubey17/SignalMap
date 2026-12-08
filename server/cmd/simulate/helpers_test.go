@@ -1,8 +1,11 @@
 package main
 
 import (
+	"bytes"
+	"io"
 	"math"
 	"testing"
+	"time"
 
 	"github.com/Dhruvdubey17/SignalMap/server/internal/campus"
 )
@@ -52,5 +55,28 @@ func TestPercentileOfAKnownList(t *testing.T) {
 	}
 	if got := percentile([]float64{42}, 0.95); got != 42 {
 		t.Errorf("percentile of one value = %v, want 42", got)
+	}
+}
+
+func TestThrottledReaderKeepsItsRate(t *testing.T) {
+	cases := []struct {
+		bytes int64
+		mbps  float64
+		want  time.Duration
+	}{
+		{100_000, 8, 100 * time.Millisecond},
+		{500_000, 80, 50 * time.Millisecond},
+	}
+	for _, c := range cases {
+		start := time.Now()
+		n, err := io.Copy(io.Discard, &throttledReader{r: bytes.NewReader(make([]byte, c.bytes)), mbps: c.mbps})
+		took := time.Since(start)
+		if err != nil || n != c.bytes {
+			t.Fatalf("read %d bytes, err %v, want %d", n, err, c.bytes)
+		}
+		// Sleeps never end early, so only lateness needs room.
+		if took < c.want || took > c.want*3/2 {
+			t.Errorf("%d bytes at %v Mbps took %v, want about %v", c.bytes, c.mbps, took, c.want)
+		}
 	}
 }
