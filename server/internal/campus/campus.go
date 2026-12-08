@@ -5,6 +5,7 @@ package campus
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"strconv"
 )
 
@@ -39,7 +40,8 @@ func ParseBuildings(mapJSON []byte) ([]Building, error) {
 	}
 	nodes := make(map[int64][2]float64)
 	for _, e := range file.Elements {
-		if e.Type == "node" {
+		// A node off the globe is treated as missing, so its ways are skipped.
+		if e.Type == "node" && math.Abs(e.Lat) <= 90 && math.Abs(e.Lon) <= 180 {
 			nodes[e.ID] = [2]float64{e.Lon, e.Lat}
 		}
 	}
@@ -48,9 +50,9 @@ func ParseBuildings(mapJSON []byte) ([]Building, error) {
 		if e.Type != "way" || e.Tags["building"] == "" || !closed(e.Nodes) {
 			continue
 		}
-		ring := make(Ring, len(e.Nodes))
-		for i, id := range e.Nodes {
-			ring[i] = nodes[id]
+		ring, ok := lookUp(e.Nodes, nodes)
+		if !ok {
+			continue
 		}
 		levels, _ := strconv.Atoi(e.Tags["building:levels"])
 		buildings = append(buildings, Building{ID: e.ID, Name: e.Tags["name"], Levels: levels, Outline: ring})
@@ -62,4 +64,17 @@ func ParseBuildings(mapJSON []byte) ([]Building, error) {
 // fewest that make a ring with area (a triangle plus the repeated first node).
 func closed(refs []int64) bool {
 	return len(refs) >= 4 && refs[0] == refs[len(refs)-1]
+}
+
+// lookUp turns node refs into a ring, or reports false if any node is missing.
+func lookUp(refs []int64, nodes map[int64][2]float64) (Ring, bool) {
+	ring := make(Ring, len(refs))
+	for i, id := range refs {
+		point, ok := nodes[id]
+		if !ok {
+			return nil, false
+		}
+		ring[i] = point
+	}
+	return ring, true
 }

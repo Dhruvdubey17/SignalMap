@@ -51,3 +51,12 @@ func TestAnUnclosedWayIsSkipped(t *testing.T) {
 		}
 	}
 }
+
+func TestAWayWithAMissingNodeIsSkipped(t *testing.T) {
+	buildings := fixtureBuildings(t)
+	for _, id := range []int64{104, 108} { // 104 names a node not in the file, 108 one at latitude 91
+		if b, ok := buildings[id]; ok {
+			t.Errorf("way %d became a building: %+v", id, b)
+		}
+	}
+}
