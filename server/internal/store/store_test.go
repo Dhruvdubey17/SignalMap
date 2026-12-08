@@ -5,7 +5,10 @@ package store
 import (
 	"context"
 	"os"
+	"slices"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // cleanDatabase drops everything in the test database, so the migrations start from nothing.
@@ -48,5 +51,29 @@ func TestMigrationsRunTwiceWithoutError(t *testing.T) {
 	}
 	if tables != 3 {
 		t.Errorf("found %d of the 3 tables", tables)
+	}
+}
+
+func TestNoColumnHoldsTheExactPosition(t *testing.T) {
+	url := cleanDatabase(t)
+	pool, err := Open(context.Background(), url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	rows, err := pool.Query(context.Background(), `SELECT column_name FROM information_schema.columns
+		WHERE table_schema = 'public' AND table_name = 'readings' ORDER BY ordinal_position`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	columns, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Only the building, floor and 25 m cell say where a reading was taken.
+	want := []string{"id", "device_id", "measured_at", "received_at", "building_id", "floor", "cell_x", "cell_y",
+		"accuracy_m", "download_mbps", "upload_mbps", "latency_ms", "signal", "platform", "outlier"}
+	if !slices.Equal(columns, want) {
+		t.Errorf("readings has columns %v, want %v", columns, want)
 	}
 }
