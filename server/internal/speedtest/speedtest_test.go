@@ -363,3 +363,21 @@ func TestATokenCanBeClaimedOnce(t *testing.T) {
 		t.Errorf("unknown token = %+v, want nil", s)
 	}
 }
+
+func TestABadBodyOrDeviceIDGetsNoSession(t *testing.T) {
+	_, _, base := start(t, 100_000, 1000)
+	tests := []struct {
+		body string
+		want int
+	}{
+		{`{"device_id":`, http.StatusBadRequest},
+		{`{"device_id":"` + device + `","pad":"` + strings.Repeat("x", 4096) + `"}`, http.StatusBadRequest},
+		{`{"device_id":"not-a-uuid"}`, http.StatusUnprocessableEntity},
+		{`{}`, http.StatusUnprocessableEntity},
+	}
+	for _, tt := range tests {
+		if status, _, body := call(t, "POST", base+"/v1/tests", tt.body); status != tt.want {
+			t.Errorf("POST %.40s = %d %s, want %d", tt.body, status, body, tt.want)
+		}
+	}
+}
