@@ -35,7 +35,22 @@ const latest = () => FakeSocket.opened[FakeSocket.opened.length - 1];
 
 beforeEach(() => {
   FakeSocket.opened = [];
+  jest.useFakeTimers();
 });
+
+afterEach(() => {
+  jest.useRealTimers();
+});
+
+// Drops the latest socket and checks the next one opens exactly `seconds` later.
+function expectReconnectAfter(seconds: number) {
+  const before = FakeSocket.opened.length;
+  latest().onclose?.();
+  jest.advanceTimersByTime(seconds * 1000 - 1);
+  expect(FakeSocket.opened).toHaveLength(before);
+  jest.advanceTimersByTime(1);
+  expect(FakeSocket.opened).toHaveLength(before + 1);
+}
 
 test("a spot message is delivered", () => {
   const onSpot = jest.fn();
@@ -59,4 +74,11 @@ test.each([
   latest().onmessage?.({ data: JSON.stringify({ type: "spot", spot }) });
   expect(onSpot).toHaveBeenCalledTimes(1);
   expect(onSpot).toHaveBeenCalledWith(spot);
+});
+
+test("a lost connection is retried after 1, 2, 4 seconds and so on up to 30", () => {
+  connectLive(FakeWebSocket, "http://server", jest.fn());
+  for (const seconds of [1, 2, 4, 8, 16, 30, 30]) {
+    expectReconnectAfter(seconds);
+  }
 });

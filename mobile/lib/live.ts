@@ -2,19 +2,31 @@
 // the server pushes on /v1/live.
 import type { Spot } from "./api";
 
+const FIRST_RETRY_MS = 1000;
+const LONGEST_RETRY_MS = 30_000;
+
 export function connectLive(
   WebSocketClass: typeof WebSocket,
   baseUrl: string,
   onSpot: (spot: Spot) => void,
 ): void {
   // http becomes ws and https becomes wss.
-  const socket = new WebSocketClass(
-    `${baseUrl.replace(/^http/, "ws")}/v1/live`,
-  );
-  socket.onmessage = (event) => {
-    const spot = spotIn(event.data);
-    if (spot) onSpot(spot);
-  };
+  const url = `${baseUrl.replace(/^http/, "ws")}/v1/live`;
+  let retryMs = FIRST_RETRY_MS;
+
+  function open() {
+    const socket = new WebSocketClass(url);
+    socket.onmessage = (event) => {
+      const spot = spotIn(event.data);
+      if (spot) onSpot(spot);
+    };
+    socket.onclose = () => {
+      setTimeout(open, retryMs);
+      retryMs = Math.min(retryMs * 2, LONGEST_RETRY_MS);
+    };
+  }
+
+  open();
 }
 
 // A message that isn't a spot, or isn't JSON at all, gives null and is dropped.
