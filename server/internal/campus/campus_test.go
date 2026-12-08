@@ -25,13 +25,14 @@ func fixtureBuildings(t *testing.T) map[int64]Building {
 	return byID
 }
 
+// A way building is a MultiPolygon with one polygon, so every outline has the same shape.
 func TestClosedBuildingWaysBecomeBuildings(t *testing.T) {
 	buildings := fixtureBuildings(t)
 	want := []Building{
-		{ID: 101, Name: "North Hall", Levels: 3, Outline: Ring{
+		{ID: 101, Name: "North Hall", Levels: 3, Outline: [][]Ring{{{
 			{-71.0890, 42.3380}, {-71.0880, 42.3380}, {-71.0880, 42.3390}, {-71.0890, 42.3390}, {-71.0890, 42.3380},
-		}},
-		{ID: 102, Outline: Ring{{-71.0870, 42.3400}, {-71.0860, 42.3400}, {-71.0865, 42.3410}, {-71.0870, 42.3400}}},
+		}}}},
+		{ID: 102, Outline: [][]Ring{{{{-71.0870, 42.3400}, {-71.0860, 42.3400}, {-71.0865, 42.3410}, {-71.0870, 42.3400}}}}},
 	}
 	for _, w := range want {
 		if got := buildings[w.ID]; !reflect.DeepEqual(got, w) {

@@ -14,12 +14,13 @@ import (
 // Ring is a closed outline of [longitude, latitude] points, in GeoJSON order.
 type Ring [][2]float64
 
-// Building is one closed OSM building way. Levels is 0 when unknown.
+// Building is one OSM building. Levels is 0 when unknown. Outline is a MultiPolygon:
+// each polygon is a list of rings, the outer one first, as in ParseOutline.
 type Building struct {
 	ID      int64
 	Name    string
 	Levels  int
-	Outline Ring
+	Outline [][]Ring
 }
 
 // element is a node or a way from map.json, with only the fields we read.
@@ -58,7 +59,7 @@ func ParseBuildings(mapJSON []byte) ([]Building, error) {
 			continue
 		}
 		levels := parseLevels(e.Tags["building:levels"])
-		buildings = append(buildings, Building{ID: e.ID, Name: e.Tags["name"], Levels: levels, Outline: ring})
+		buildings = append(buildings, Building{ID: e.ID, Name: e.Tags["name"], Levels: levels, Outline: [][]Ring{{ring}}})
 	}
 	return buildings, nil
 }
