@@ -195,3 +195,31 @@ func TestATokenExpiresAfterTenMinutes(t *testing.T) {
 		t.Errorf("unknown token = %d %s, want 404", status, body)
 	}
 }
+
+func TestLatencyIsTheSmallestGapBetweenPings(t *testing.T) {
+	tests := []struct {
+		name      string
+		gaps      []time.Duration
+		wantPings int
+		wantMs    float64
+	}{
+		{"the smallest of three gaps", []time.Duration{20 * time.Millisecond, 8 * time.Millisecond, 15 * time.Millisecond}, 4, 8},
+		{"a ping in the same instant is not recorded", []time.Duration{20 * time.Millisecond, 0, 15 * time.Millisecond}, 3, 15},
+		{"one ping has no gap", nil, 1, 0},
+	}
+	for _, tt := range tests {
+		store, clock, base := start(t, 100_000, 1000)
+		test := newTest(t, base, device)
+		call(t, "GET", test+"/ping", "")
+		for _, gap := range tt.gaps {
+			clock.advance(gap)
+			if status, _, body := call(t, "GET", test+"/ping", ""); status != http.StatusNoContent {
+				t.Fatalf("%s: ping = %d %s, want 204", tt.name, status, body)
+			}
+		}
+		s := store.Claim(strings.TrimPrefix(test, base+"/v1/tests/"))
+		if s.Pings != tt.wantPings || s.LatencyMs != tt.wantMs {
+			t.Errorf("%s: pings %d, latency %v ms, want %d and %v", tt.name, s.Pings, s.LatencyMs, tt.wantPings, tt.wantMs)
+		}
+	}
+}

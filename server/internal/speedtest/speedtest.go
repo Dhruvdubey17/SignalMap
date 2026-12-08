@@ -16,6 +16,8 @@ import (
 	"sync"
 	"time"
 	"uuid"
+
+	"github.com/Dhruvdubey17/SignalMap/server/internal/reading"
 )
 
 const (
@@ -38,6 +40,7 @@ type session struct {
 	device     uuid.UUID
 	created    time.Time
 	seed       [32]byte
+	pings      []time.Time
 	downloaded bool
 	firstByte  time.Time
 	sum        []byte
@@ -59,6 +62,7 @@ func NewStore(now func() time.Time, downloadBytes, uploadBytes int64) *Store {
 // Register adds the /v1/tests routes to mux.
 func (st *Store) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/tests", st.create)
+	mux.HandleFunc("GET /v1/tests/{token}/ping", st.ping)
 	mux.HandleFunc("GET /v1/tests/{token}/download", st.download)
 	mux.HandleFunc("POST /v1/tests/{token}/proof", st.proof)
 }
@@ -92,6 +96,22 @@ func (st *Store) create(w http.ResponseWriter, r *http.Request) {
 		"pings":          pingsAsked,
 		"expires_at":     s.created.Add(sessionLife).UTC(),
 	})
+}
+
+// ping records when each ping arrived. Pings come one after another, so one in
+// the same instant as the last can't be honest and would make the latency 0.
+func (st *Store) ping(w http.ResponseWriter, r *http.Request) {
+	arrived := st.now()
+	s := st.lookup(w, r)
+	if s == nil {
+		return
+	}
+	st.mu.Lock()
+	if len(s.pings) == 0 || arrived.After(s.pings[len(s.pings)-1]) {
+		s.pings = append(s.pings, arrived)
+	}
+	st.mu.Unlock()
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // download sends the session's pseudo-random bytes once, hashing them on the way out.
@@ -159,6 +179,30 @@ func (st *Store) proof(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]float64{"download_mbps": speed})
+}
+
+// Claim returns what the token's speed test measured, or nil for an unknown token.
+func (st *Store) Claim(token string) *reading.Session {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	s := st.sessions[token]
+	if s == nil {
+		return nil
+	}
+	var latency time.Duration
+	for i := 1; i < len(s.pings); i++ {
+		if gap := s.pings[i].Sub(s.pings[i-1]); i == 1 || gap < latency {
+			latency = gap
+		}
+	}
+	return &reading.Session{
+		DeviceID:     s.device,
+		ExpiresAt:    s.created.Add(sessionLife),
+		Pings:        len(s.pings),
+		ProofOK:      s.proofOK,
+		DownloadMbps: s.downloadMbps,
+		LatencyMs:    float64(latency) / float64(time.Millisecond),
+	}
 }
 
 // lookup finds the live session for the token in the path, or answers 404 or 410.
