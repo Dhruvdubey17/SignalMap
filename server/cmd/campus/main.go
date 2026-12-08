@@ -1,8 +1,10 @@
 // Command campus reads the campus outline and buildings from OpenStreetMap files in
-// data/osm/, downloading them first with -fetch, and prints what it found.
+// data/osm/, downloading them first with -fetch, and loads them into the database at
+// SIGNALMAP_DATABASE_URL.
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"io"
@@ -13,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Dhruvdubey17/SignalMap/server/internal/campus"
+	"github.com/Dhruvdubey17/SignalMap/server/internal/store"
 )
 
 const (
@@ -32,6 +35,10 @@ func main() {
 }
 
 func run(fetch bool) error {
+	url := os.Getenv("SIGNALMAP_DATABASE_URL")
+	if url == "" {
+		return fmt.Errorf("SIGNALMAP_DATABASE_URL is not set")
+	}
 	outlinePath := filepath.Join(dataDir, "campus.geojson")
 	mapPath := filepath.Join(dataDir, "map.json")
 	if fetch {
@@ -75,6 +82,22 @@ func run(fetch bool) error {
 	}
 	fmt.Printf("campus outline: %d polygons\n", len(outline))
 	fmt.Printf("buildings in the bounding box: %d, named: %d, with levels: %d\n", len(buildings), named, withLevels)
+
+	fetched, err := os.Stat(outlinePath)
+	if err != nil {
+		return fmt.Errorf("stat campus outline: %w", err)
+	}
+	ctx := context.Background()
+	pool, err := store.Open(ctx, url)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	kept, err := store.LoadCampus(ctx, pool, outline, buildings, fetched.ModTime().UTC())
+	if err != nil {
+		return err
+	}
+	fmt.Printf("buildings loaded on campus: %d\n", kept)
 	return nil
 }
 

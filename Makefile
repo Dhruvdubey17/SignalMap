@@ -1,3 +1,4 @@
+DATABASE_URL ?= postgres://postgres:signalmap@localhost:5433/signalmap?sslmode=disable
 TEST_DATABASE_URL ?= postgres://postgres:signalmap@localhost:5433/signalmap_test?sslmode=disable
 export GOTOOLCHAIN := local
 
@@ -10,9 +11,8 @@ db:
 		-e POSTGRES_PASSWORD=signalmap -e POSTGRES_DB=signalmap signalmap-db
 	until docker exec signalmap-db pg_isready -q -h 127.0.0.1; do sleep 1; done
 
-# shortcut: fetches and parses only, M5 adds loading through store.LoadCampus.
 campus:
-	cd server && go run ./cmd/campus -fetch
+	cd server && SIGNALMAP_DATABASE_URL='$(DATABASE_URL)' go run ./cmd/campus -fetch
 
 check:
 	cd server && test -z "$$(gofmt -l .)" && go vet ./... && golangci-lint run ./... && go test ./...
