@@ -342,3 +342,41 @@ func TestASparseSpotIsJudgedAgainstItsFloor(t *testing.T) {
 		}
 	}
 }
+
+func TestASavedReadingComesBackWithItsUpdatedSpot(t *testing.T) {
+	pool := fixtureCampus(t)
+	// Both points are in cell (13119, 187578), either side of North Hall's east wall.
+	inside := honest(-71.08805, northHallLat, floor(2))
+	outside := honest(-71.08795, northHallLat, nil)
+	outside.DownloadMbps = 40
+	indoor, err := Save(context.Background(), pool, inside, start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	outdoor, err := Save(context.Background(), pool, outside, start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hall := int64(101)
+	tests := []struct {
+		name     string
+		spot     *spots.Spot
+		building *int64
+		download float64
+	}{
+		{"indoor", indoor.Spot, &hall, 100},
+		{"outdoor", outdoor.Spot, nil, 40},
+	}
+	for _, tt := range tests {
+		s := tt.spot
+		if s == nil {
+			t.Fatalf("%s: no spot", tt.name)
+		}
+		if (s.BuildingID == nil) != (tt.building == nil) || (s.BuildingID != nil && *s.BuildingID != *tt.building) {
+			t.Errorf("%s: building = %v, want %v", tt.name, s.BuildingID, tt.building)
+		}
+		if s.Cell != [2]int{13119, 187578} || s.DownloadMbps != tt.download || s.Readings != 1 || s.Devices != 1 || !s.LastSeen.Equal(start) {
+			t.Errorf("%s: spot = %+v", tt.name, *s)
+		}
+	}
+}

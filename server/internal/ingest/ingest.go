@@ -12,15 +12,18 @@ import (
 
 	"github.com/Dhruvdubey17/SignalMap/server/internal/outlier"
 	"github.com/Dhruvdubey17/SignalMap/server/internal/reading"
+	"github.com/Dhruvdubey17/SignalMap/server/internal/spots"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Result is what happened to a reading. Reasons is set when it was rejected, and
-// RetryAfter when the device is over its hourly limit.
+// RetryAfter when the device is over its hourly limit. Spot is the reading's spot after
+// it was saved, or nil when every reading there is an outlier.
 type Result struct {
 	ReadingID  int64
 	Outlier    bool
+	Spot       *spots.Spot
 	Reasons    []string
 	RetryAfter time.Duration
 }
@@ -87,7 +90,26 @@ func Save(ctx context.Context, pool *pgxpool.Pool, r reading.Reading, now time.T
 	if err := tx.Commit(ctx); err != nil {
 		return Result{}, fmt.Errorf("commit ingest: %w", err)
 	}
-	return Result{ReadingID: id, Outlier: flagged}, nil
+	spot, err := readSpot(ctx, pool, p, floor, now)
+	if err != nil {
+		return Result{}, err
+	}
+	return Result{ReadingID: id, Outlier: flagged, Spot: spot}, nil
+}
+
+// readSpot reads back the spot a saved reading went to, or nil if it has no kept readings.
+func readSpot(ctx context.Context, pool *pgxpool.Pool, p place, floor *int, now time.Time) (*spots.Spot, error) {
+	cell := [2]int{p.CellX, p.CellY}
+	list, err := spots.List(ctx, pool, spots.Filter{BuildingID: p.BuildingID, Floor: floor, Cell: &cell, MinDevices: 1}, now)
+	if err != nil {
+		return nil, err
+	}
+	// Outdoors the filter matches every spot in the cell, so pick the one with no building.
+	i := slices.IndexFunc(list, func(s spots.Spot) bool { return (s.BuildingID == nil) == (p.BuildingID == nil) })
+	if i < 0 {
+		return nil, nil
+	}
+	return &list[i], nil
 }
 
 // flagOutliers rewrites the outlier flag of every reading in the new reading's group, so

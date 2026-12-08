@@ -34,6 +34,7 @@ type Spot struct {
 type Filter struct {
 	BuildingID *int64
 	Floor      *int
+	Cell       *[2]int // only ingest sets it, to read back the spot a reading went to
 	MinDevices int
 	Sort       string // "download" (the default), "latency" or "recent"
 	Limit      int    // 0 means 50
@@ -59,8 +60,12 @@ func List(ctx context.Context, pool *pgxpool.Pool, f Filter, now time.Time) ([]S
 	if f.Limit == 0 {
 		f.Limit = 50
 	}
+	var cell []int // nil matches every cell
+	if f.Cell != nil {
+		cell = f.Cell[:]
+	}
 	rows, err := pool.Query(ctx, listSpots+" ORDER BY "+order+" LIMIT $5",
-		now.Add(-14*24*time.Hour), f.MinDevices, f.BuildingID, f.Floor, f.Limit)
+		now.Add(-14*24*time.Hour), f.MinDevices, f.BuildingID, f.Floor, f.Limit, cell)
 	if err != nil {
 		return nil, fmt.Errorf("list spots: %w", err)
 	}
@@ -87,6 +92,7 @@ WITH per_device AS (
   WHERE NOT outlier AND measured_at > $1
     AND ($3::bigint IS NULL OR building_id = $3)
     AND ($4::int IS NULL OR floor = $4)
+    AND ($6::int[] IS NULL OR (cell_x = $6[1] AND cell_y = $6[2]))
   GROUP BY building_id, floor, cell_x, cell_y, device_id
 ),
 spot AS (
