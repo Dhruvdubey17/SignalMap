@@ -40,3 +40,14 @@ func TestAReadingTwentyTimesSlowerIsFlagged(t *testing.T) {
 		t.Errorf("FlagReadings = %v, want %v", got, want)
 	}
 }
+
+func TestZeroMADFallsBackToMeanAbsoluteDeviation(t *testing.T) {
+	// More than half the values sit on the median, so MAD is 0. The mean absolute
+	// deviation is 33/7, which puts 11 and 12 well under 3.5 and 40 above it.
+	values := []float64{10, 10, 10, 10, 11, 12, 40}
+	got := Flag(values)
+	want := []bool{false, false, false, false, false, false, true}
+	if !slices.Equal(got, want) {
+		t.Errorf("Flag(%v) = %v, want %v", values, got, want)
+	}
+}

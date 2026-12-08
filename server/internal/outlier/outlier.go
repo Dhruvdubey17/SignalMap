@@ -34,6 +34,10 @@ func Flag(values []float64) []bool {
 		deviations[i] = math.Abs(v - med)
 	}
 	scale := median(deviations) / 0.6745
+	if scale == 0 {
+		// More than half the values are equal, so MAD says nothing about the rest.
+		scale = 1.253314 * mean(deviations)
+	}
 	for i, d := range deviations {
 		flags[i] = d/scale > 3.5
 	}
@@ -47,4 +51,12 @@ func median(values []float64) float64 {
 		return sorted[n/2]
 	}
 	return (sorted[n/2-1] + sorted[n/2]) / 2
+}
+
+func mean(values []float64) float64 {
+	var sum float64
+	for _, v := range values {
+		sum += v
+	}
+	return sum / float64(len(values))
 }
