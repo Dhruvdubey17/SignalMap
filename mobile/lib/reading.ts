@@ -6,7 +6,12 @@ export type Platform = "ios" | "android";
 export type ReadingInput = {
   token: string;
   deviceId: string;
-  location: { latitude: number; longitude: number; accuracy: number };
+  // The shape of expo-location's coords, which can lack an accuracy.
+  location: {
+    latitude: number;
+    longitude: number;
+    accuracy: number | null;
+  } | null;
   network: { type: string; details: { strength?: number } | null };
   floor: number | null;
   platform: Platform;
@@ -27,11 +32,15 @@ export type ReadingBody = {
 };
 
 export type BuildResult =
-  { ok: true; body: ReadingBody } | { ok: false; reason: "not_wifi" };
+  | { ok: true; body: ReadingBody }
+  | { ok: false; reason: "not_wifi" | "no_location" };
 
 export function buildReading(input: ReadingInput): BuildResult {
   const { location, network } = input;
   if (network.type !== "wifi") return { ok: false, reason: "not_wifi" };
+  if (location === null || location.accuracy === null) {
+    return { ok: false, reason: "no_location" };
+  }
   return {
     ok: true,
     body: {

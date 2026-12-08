@@ -40,3 +40,16 @@ test.each(["cellular", "none", "unknown", "ethernet"])(
     ).toEqual({ ok: false, reason: "not_wifi" });
   },
 );
+
+test.each([
+  { missing: "no location", location: null },
+  {
+    missing: "a location without accuracy",
+    location: { latitude: 42.3384, longitude: -71.088, accuracy: null },
+  },
+])("a reading with $missing is refused as no_location", ({ location }) => {
+  expect(buildReading({ ...input, location })).toEqual({
+    ok: false,
+    reason: "no_location",
+  });
+});
