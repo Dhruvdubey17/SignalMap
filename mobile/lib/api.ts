@@ -18,6 +18,29 @@ export type Spot = {
   last_seen: string;
 };
 
+export type SpotFilter = {
+  building?: number;
+  floor?: number;
+  min_devices?: number;
+  sort?: "download" | "latency" | "recent";
+  limit?: number;
+};
+
+export async function getSpots(
+  fetchFn: typeof fetch,
+  baseUrl: string,
+  filter: SpotFilter,
+): Promise<Spot[]> {
+  const given = Object.entries(filter).filter(([, v]) => v !== undefined);
+  const query = new URLSearchParams(given.map(([k, v]) => [k, String(v)]));
+  const url = given.length
+    ? `${baseUrl}/v1/spots?${query}`
+    : `${baseUrl}/v1/spots`;
+  const res = await fetchFn(url);
+  if (res.status !== 200) throw new Error(`spots answered ${res.status}`);
+  return res.json();
+}
+
 export type AcceptedReading = {
   reading_id: number;
   download_mbps: number;

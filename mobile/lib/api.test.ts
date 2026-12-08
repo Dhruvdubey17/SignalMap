@@ -1,4 +1,4 @@
-import { postReading, type Spot } from "./api";
+import { getSpots, postReading, type Spot } from "./api";
 import type { ReadingBody } from "./reading";
 
 const body: ReadingBody = {
@@ -81,4 +81,28 @@ test.each([
   await expect(
     postReading(answering(status, json), "http://server", body),
   ).rejects.toThrow(`readings answered ${status}`);
+});
+
+test.each([
+  { filter: {}, url: "http://server/v1/spots" },
+  {
+    filter: { building: 24112361, floor: -1, sort: "latency", limit: 20 },
+    url: "http://server/v1/spots?building=24112361&floor=-1&sort=latency&limit=20",
+  },
+  {
+    filter: { min_devices: 1 },
+    url: "http://server/v1/spots?min_devices=1",
+  },
+] as const)("spots are asked for at $url", async ({ filter, url }) => {
+  const fetchFn = answering(200, [spot]);
+  await expect(getSpots(fetchFn, "http://server", filter)).resolves.toEqual([
+    spot,
+  ]);
+  expect(fetchFn).toHaveBeenCalledWith(url);
+});
+
+test("a bad spots query is thrown as an error", async () => {
+  await expect(
+    getSpots(answering(400, { error: "bad_query" }), "http://server", {}),
+  ).rejects.toThrow("spots answered 400");
 });
