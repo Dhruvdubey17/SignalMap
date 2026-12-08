@@ -1,0 +1,33 @@
+import { buildReading, type ReadingInput } from "./reading";
+
+const input: ReadingInput = {
+  token: "a1b2c3",
+  deviceId: "6f1c1b7e-7c0e-4f55-9a43-2d1e0c9b8a71",
+  location: {
+    latitude: 42.338421337,
+    longitude: -71.088032191,
+    accuracy: 7.83,
+  },
+  network: { type: "wifi", details: { strength: 71 } },
+  floor: 2,
+  platform: "android",
+  now: new Date("2026-12-08T14:02:11.123Z"),
+};
+
+test("a reading on Wi-Fi becomes the request body with nothing rounded", () => {
+  expect(buildReading(input)).toEqual({
+    ok: true,
+    body: {
+      token: "a1b2c3",
+      device_id: "6f1c1b7e-7c0e-4f55-9a43-2d1e0c9b8a71",
+      measured_at: "2026-12-08T14:02:11.123Z",
+      lat: 42.338421337,
+      lon: -71.088032191,
+      accuracy_m: 7.83,
+      floor: 2,
+      signal: 71,
+      platform: "android",
+      network: "wifi",
+    },
+  });
+});
