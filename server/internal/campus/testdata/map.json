@@ -10,6 +10,13 @@
     {"type": "node", "id": 6, "lat": 42.3400, "lon": -71.0860},
     {"type": "node", "id": 7, "lat": 42.3410, "lon": -71.0865},
     {"type": "node", "id": 8, "lat": 91.0000, "lon": -71.0865},
+    {"type": "node", "id": 11, "lat": 42.3360, "lon": -71.0880},
+    {"type": "node", "id": 12, "lat": 42.3360, "lon": -71.0870},
+    {"type": "node", "id": 13, "lat": 42.3365, "lon": -71.0870},
+    {"type": "node", "id": 14, "lat": 42.3365, "lon": -71.0880},
+    {"type": "node", "id": 15, "lat": 42.3360, "lon": -71.0860},
+    {"type": "node", "id": 16, "lat": 42.3360, "lon": -71.0855},
+    {"type": "node", "id": 17, "lat": 42.3365, "lon": -71.0858},
     {"type": "way", "id": 101, "nodes": [1, 2, 3, 4, 1],
      "tags": {"building": "university", "name": "North Hall", "building:levels": "3"}},
     {"type": "way", "id": 102, "nodes": [5, 6, 7, 5], "tags": {"building": "yes"}},
@@ -19,8 +26,16 @@
     {"type": "way", "id": 106, "nodes": [1, 2, 1], "tags": {"building": "yes", "name": "Flat Hall"}},
     {"type": "way", "id": 107, "nodes": [5, 6, 7, 5]},
     {"type": "way", "id": 108, "nodes": [5, 6, 8, 5], "tags": {"building": "yes", "name": "Polar Hall"}},
+    {"type": "way", "id": 109, "nodes": [11, 12, 13]},
+    {"type": "way", "id": 110, "nodes": [11, 14, 13]},
+    {"type": "way", "id": 111, "nodes": [15, 16, 17, 15]},
     {"type": "relation", "id": 201,
      "members": [{"type": "way", "ref": 107, "role": "outer"}],
-     "tags": {"type": "multipolygon", "building": "yes", "name": "Ring Hall"}}
+     "tags": {"type": "multipolygon", "building": "yes", "name": "Ring Hall"}},
+    {"type": "relation", "id": 202,
+     "members": [{"type": "way", "ref": 109, "role": "outer"},
+                 {"type": "way", "ref": 111, "role": "outer"},
+                 {"type": "way", "ref": 110, "role": "outer"}],
+     "tags": {"type": "multipolygon", "building": "university", "name": "Twin Hall", "building:levels": "4"}}
   ]
 }

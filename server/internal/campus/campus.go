@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -72,7 +73,7 @@ func ParseBuildings(mapJSON []byte) ([]Building, error) {
 		case e.Type == "way":
 			id, refRings = e.ID, [][]int64{e.Nodes}
 		case e.Type == "relation" && e.Tags["type"] == "multipolygon":
-			id, refRings = -e.ID, outerWays(e.Members, ways)
+			id, refRings = -e.ID, joinRings(outerWays(e.Members, ways))
 		default:
 			continue
 		}
@@ -95,6 +96,34 @@ func outerWays(members []member, ways map[int64][]int64) [][]int64 {
 		}
 	}
 	return outer
+}
+
+// joinRings joins ways end to end into closed rings of node refs, reversing a way
+// drawn the other way. It returns nil if a way is missing or a ring stays open.
+func joinRings(ways [][]int64) [][]int64 {
+	if slices.ContainsFunc(ways, func(w []int64) bool { return len(w) < 2 }) {
+		return nil
+	}
+	var rings [][]int64
+	for len(ways) > 0 {
+		ring := slices.Clone(ways[0]) // a copy, so appending never writes into a way another relation shares
+		ways = ways[1:]
+		for ring[0] != ring[len(ring)-1] {
+			end := ring[len(ring)-1]
+			i := slices.IndexFunc(ways, func(w []int64) bool { return w[0] == end || w[len(w)-1] == end })
+			if i < 0 {
+				return nil
+			}
+			next := slices.Clone(ways[i])
+			ways = slices.Delete(ways, i, i+1)
+			if next[0] != end {
+				slices.Reverse(next)
+			}
+			ring = append(ring, next[1:]...)
+		}
+		rings = append(rings, ring)
+	}
+	return rings
 }
 
 // polygons turns closed rings of node refs into a MultiPolygon, one polygon per ring,

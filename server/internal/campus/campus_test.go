@@ -62,6 +62,18 @@ func TestAWayWithAMissingNodeIsSkipped(t *testing.T) {
 	}
 }
 
+func TestAMultipolygonBuildingJoinsItsOuterWaysIntoRings(t *testing.T) {
+	buildings := fixtureBuildings(t)
+	// Relation 202: ways 109 and 110 meet at both ends (110 drawn the other way), and 111 is closed on its own.
+	want := Building{ID: -202, Name: "Twin Hall", Levels: 4, Outline: [][]Ring{
+		{{{-71.0880, 42.3360}, {-71.0870, 42.3360}, {-71.0870, 42.3365}, {-71.0880, 42.3365}, {-71.0880, 42.3360}}},
+		{{{-71.0860, 42.3360}, {-71.0855, 42.3360}, {-71.0858, 42.3365}, {-71.0860, 42.3360}}},
+	}}
+	if got := buildings[-202]; !reflect.DeepEqual(got, want) {
+		t.Errorf("relation 202 = %+v, want %+v", got, want)
+	}
+}
+
 func TestRelationIdsAreStoredNegative(t *testing.T) {
 	buildings := fixtureBuildings(t)
 	// Relation 201 has one closed outer way, 107, which carries no tags of its own.
