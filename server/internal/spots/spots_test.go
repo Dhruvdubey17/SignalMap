@@ -35,12 +35,15 @@ func emptyDatabase(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
-// row is one stored reading at an outdoor cell.
+// row is one stored reading. It is outdoors unless building is set.
 type row struct {
 	device   uuid.UUID
+	building *int64
+	floor    *int
 	cellX    int
 	at       time.Time
 	download float64
+	latency  float64
 	outlier  bool
 }
 
@@ -48,10 +51,10 @@ func insert(t *testing.T, pool *pgxpool.Pool, rows ...row) {
 	t.Helper()
 	for _, r := range rows {
 		_, err := pool.Exec(context.Background(), `
-			INSERT INTO readings (device_id, measured_at, received_at, cell_x, cell_y, accuracy_m,
+			INSERT INTO readings (device_id, measured_at, received_at, building_id, floor, cell_x, cell_y, accuracy_m,
 			                      download_mbps, upload_mbps, latency_ms, platform, outlier)
-			VALUES ($1, $2, $2, $3, 0, 10, $4, 50, 15, 'android', $5)`,
-			r.device.String(), r.at, r.cellX, r.download, r.outlier)
+			VALUES ($1, $2, $2, $3, $4, $5, 0, 10, $6, 50, $7, 'android', $8)`,
+			r.device.String(), r.at, r.building, r.floor, r.cellX, r.download, r.latency, r.outlier)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -135,5 +138,49 @@ func TestFastestSpotsNeedTwoDevicesByDefault(t *testing.T) {
 		if !slices.Equal(cells, tt.cells) {
 			t.Errorf("%+v: cells %v, want %v, fastest first", tt.filter, cells, tt.cells)
 		}
+	}
+}
+
+func TestSpotsFilterBySortAndLimit(t *testing.T) {
+	pool := emptyDatabase(t)
+	_, err := pool.Exec(context.Background(), `INSERT INTO buildings (id, name, levels, outline)
+		VALUES (7, 'Test Hall', 3, ST_GeomFromText('MULTIPOLYGON(((0 0, 1 0, 1 1, 0 0)))', 4326))`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hall, first, second := int64(7), 1, 2
+	// Each spot is known by its download speed: 100 and 300 inside Test Hall, 200 outdoors.
+	insert(t, pool,
+		row{device: uuid.New(), building: &hall, floor: &first, cellX: 1, at: start, download: 100, latency: 10},
+		row{device: uuid.New(), building: &hall, floor: &second, cellX: 1, at: start.Add(time.Hour), download: 300, latency: 30},
+		row{device: uuid.New(), cellX: 2, at: start.Add(2 * time.Hour), download: 200, latency: 20},
+	)
+	tests := []struct {
+		filter Filter
+		want   []float64
+	}{
+		{Filter{MinDevices: 1}, []float64{300, 200, 100}},
+		{Filter{MinDevices: 1, Sort: "download"}, []float64{300, 200, 100}},
+		{Filter{MinDevices: 1, Sort: "latency"}, []float64{100, 200, 300}},
+		{Filter{MinDevices: 1, Sort: "recent"}, []float64{200, 300, 100}},
+		{Filter{MinDevices: 1, Limit: 1}, []float64{300}},
+		{Filter{MinDevices: 1, BuildingID: &hall}, []float64{300, 100}},
+		{Filter{MinDevices: 1, BuildingID: &hall, Floor: &first}, []float64{100}},
+	}
+	for _, tt := range tests {
+		list, err := List(context.Background(), pool, tt.filter, start.Add(3*time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []float64
+		for _, s := range list {
+			got = append(got, s.DownloadMbps)
+		}
+		if !slices.Equal(got, tt.want) {
+			t.Errorf("%+v: spots %v, want %v", tt.filter, got, tt.want)
+		}
+	}
+	if _, err := List(context.Background(), pool, Filter{Sort: "fastest"}, start); err == nil {
+		t.Error("an unknown sort gave no error")
 	}
 }

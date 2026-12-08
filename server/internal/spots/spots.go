@@ -29,18 +29,38 @@ type Spot struct {
 	LastSeen     time.Time `json:"last_seen"`
 }
 
-// Filter picks which spots List gives back. MinDevices 0 means 2, so a single phone
-// can't put a spot at the top of the fastest list.
+// Filter picks which spots List gives back. A nil BuildingID or Floor matches any.
+// MinDevices 0 means 2, so a single phone can't put a spot at the top of the fastest list.
 type Filter struct {
+	BuildingID *int64
+	Floor      *int
 	MinDevices int
+	Sort       string // "download" (the default), "latency" or "recent"
+	Limit      int    // 0 means 50
+}
+
+// orderBy is the ORDER BY clause for each sort, best first.
+var orderBy = map[string]string{
+	"":         "s.download_mbps DESC",
+	"download": "s.download_mbps DESC",
+	"latency":  "s.latency_ms",
+	"recent":   "s.last_seen DESC",
 }
 
 // List gives back the spots that match f, from readings measured in the 14 days before now.
 func List(ctx context.Context, pool *pgxpool.Pool, f Filter, now time.Time) ([]Spot, error) {
+	order, ok := orderBy[f.Sort]
+	if !ok {
+		return nil, fmt.Errorf("unknown sort %q", f.Sort)
+	}
 	if f.MinDevices == 0 {
 		f.MinDevices = 2
 	}
-	rows, err := pool.Query(ctx, listSpots, now.Add(-14*24*time.Hour), f.MinDevices)
+	if f.Limit == 0 {
+		f.Limit = 50
+	}
+	rows, err := pool.Query(ctx, listSpots+" ORDER BY "+order+" LIMIT $5",
+		now.Add(-14*24*time.Hour), f.MinDevices, f.BuildingID, f.Floor, f.Limit)
 	if err != nil {
 		return nil, fmt.Errorf("list spots: %w", err)
 	}
@@ -53,6 +73,7 @@ func List(ctx context.Context, pool *pgxpool.Pool, f Filter, now time.Time) ([]S
 
 // listSpots collapses each device's kept readings at a spot to their medians first, then
 // takes the median over devices, so one phone running 20 tests counts as one vote.
+// List appends the ORDER BY and LIMIT.
 const listSpots = `
 WITH per_device AS (
   SELECT building_id, floor, cell_x, cell_y,
@@ -64,6 +85,8 @@ WITH per_device AS (
          max(measured_at) AS last_seen
   FROM readings
   WHERE NOT outlier AND measured_at > $1
+    AND ($3::bigint IS NULL OR building_id = $3)
+    AND ($4::int IS NULL OR floor = $4)
   GROUP BY building_id, floor, cell_x, cell_y, device_id
 ),
 spot AS (
@@ -84,8 +107,7 @@ SELECT s.building_id, b.name, s.floor, s.cell_x, s.cell_y, ST_Y(c.center), ST_X(
 FROM spot s
 LEFT JOIN buildings b ON b.id = s.building_id
 CROSS JOIN LATERAL (SELECT ST_Transform(ST_SetSRID(
-  ST_MakePoint((s.cell_x + 0.5) * 25, (s.cell_y + 0.5) * 25), 32619), 4326) AS center) c
-ORDER BY s.download_mbps DESC`
+  ST_MakePoint((s.cell_x + 0.5) * 25, (s.cell_y + 0.5) * 25), 32619), 4326) AS center) c`
 
 func scanSpot(row pgx.CollectableRow) (Spot, error) {
 	var s Spot
