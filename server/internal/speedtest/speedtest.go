@@ -25,6 +25,7 @@ const (
 	pingsAsked  = 5
 	maxPings    = 10
 	perHour     = 30
+	maxTransfer = 20
 	maxBody     = 4096
 )
 
@@ -33,6 +34,9 @@ type Store struct {
 	now           func() time.Time
 	downloadBytes int64
 	uploadBytes   int64
+
+	// One token per download or upload running, so the server's bandwidth is shared by at most 20.
+	transfers chan struct{}
 
 	mu       sync.Mutex
 	sessions map[string]*session
@@ -61,6 +65,7 @@ func NewStore(now func() time.Time, downloadBytes, uploadBytes int64) *Store {
 		now:           now,
 		downloadBytes: downloadBytes,
 		uploadBytes:   uploadBytes,
+		transfers:     make(chan struct{}, maxTransfer),
 		sessions:      map[string]*session{},
 	}
 }
@@ -146,6 +151,10 @@ func (st *Store) download(w http.ResponseWriter, r *http.Request) {
 	if s == nil {
 		return
 	}
+	if !st.takeTransfer(w) {
+		return
+	}
+	defer func() { <-st.transfers }()
 	st.mu.Lock()
 	again := s.downloaded
 	s.downloaded = true
@@ -215,6 +224,10 @@ func (st *Store) upload(w http.ResponseWriter, r *http.Request) {
 	if s == nil {
 		return
 	}
+	if !st.takeTransfer(w) {
+		return
+	}
+	defer func() { <-st.transfers }()
 	st.mu.Lock()
 	again := s.uploadStarted
 	s.uploadStarted = true
@@ -241,6 +254,17 @@ func (st *Store) upload(w http.ResponseWriter, r *http.Request) {
 	s.uploadMbps = speed
 	st.mu.Unlock()
 	writeJSON(w, http.StatusOK, map[string]float64{"upload_mbps": speed})
+}
+
+// takeTransfer reserves a transfer slot, or answers 503 busy when all are taken.
+func (st *Store) takeTransfer(w http.ResponseWriter) bool {
+	select {
+	case st.transfers <- struct{}{}:
+		return true
+	default:
+		writeError(w, http.StatusServiceUnavailable, "busy")
+		return false
+	}
 }
 
 // Claim returns what the token's speed test measured, or nil for an unknown token.

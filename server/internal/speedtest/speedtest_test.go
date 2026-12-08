@@ -313,3 +313,39 @@ func TestTheThirtyFirstSessionInAnHourIsRateLimited(t *testing.T) {
 		t.Errorf("and then = %d, want 429", status)
 	}
 }
+
+func TestTheTwentyFirstConcurrentTransferGetsBusy(t *testing.T) {
+	// Big enough that a download nobody reads stays stuck mid-transfer.
+	_, _, base := start(t, 64<<20, 1000)
+	var stuck []io.ReadCloser
+	for range 20 {
+		resp, err := http.Get(newTest(t, base, device) + "/download") //nolint:bodyclose // held open on purpose, closed below
+		if err != nil {
+			t.Fatal(err)
+		}
+		stuck = append(stuck, resp.Body)
+	}
+	if status, _, body := call(t, "GET", newTest(t, base, device)+"/download", ""); status != http.StatusServiceUnavailable {
+		t.Errorf("21st download = %d, want 503 (%d bytes)", status, len(body))
+	}
+	if status, _, body := call(t, "POST", newTest(t, base, device)+"/upload", strings.Repeat("x", 1000)); status != http.StatusServiceUnavailable {
+		t.Errorf("upload during 20 downloads = %d %s, want 503", status, body)
+	}
+
+	// Hanging up frees the slots.
+	for _, body := range stuck {
+		if err := body.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	test := newTest(t, base, device)
+	for deadline := time.Now().Add(5 * time.Second); ; {
+		status, _, _ := call(t, "POST", test+"/upload", strings.Repeat("x", 1000))
+		if status == http.StatusOK {
+			break
+		}
+		if status != http.StatusServiceUnavailable || time.Now().After(deadline) {
+			t.Fatalf("upload after hanging up = %d, want 200", status)
+		}
+	}
+}
