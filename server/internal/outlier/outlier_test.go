@@ -51,3 +51,12 @@ func TestZeroMADFallsBackToMeanAbsoluteDeviation(t *testing.T) {
 		t.Errorf("Flag(%v) = %v, want %v", values, got, want)
 	}
 }
+
+func TestAllEqualValuesFlagNothing(t *testing.T) {
+	values := []float64{50, 50, 50, 50, 50, 50}
+	got := Flag(values)
+	want := make([]bool, len(values))
+	if !slices.Equal(got, want) {
+		t.Errorf("Flag(%v) = %v, want %v", values, got, want)
+	}
+}

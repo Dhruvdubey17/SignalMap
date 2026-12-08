@@ -38,6 +38,9 @@ func Flag(values []float64) []bool {
 		// More than half the values are equal, so MAD says nothing about the rest.
 		scale = 1.253314 * mean(deviations)
 	}
+	if scale == 0 {
+		return flags // every value is the same
+	}
 	for i, d := range deviations {
 		flags[i] = d/scale > 3.5
 	}
