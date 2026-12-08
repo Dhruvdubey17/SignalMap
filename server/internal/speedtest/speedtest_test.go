@@ -223,3 +223,30 @@ func TestLatencyIsTheSmallestGapBetweenPings(t *testing.T) {
 		}
 	}
 }
+
+func TestPingsAfterTheDownloadAreIgnored(t *testing.T) {
+	store, clock, base := start(t, 100_000, 1000)
+	test := newTest(t, base, device)
+	for range 3 {
+		clock.advance(10 * time.Millisecond)
+		call(t, "GET", test+"/ping", "")
+	}
+	call(t, "GET", test+"/download", "")
+	clock.advance(time.Millisecond)
+	if status, _, body := call(t, "GET", test+"/ping", ""); status != http.StatusNoContent {
+		t.Errorf("ping after the download = %d %s, want 204", status, body)
+	}
+	if s := store.Claim(strings.TrimPrefix(test, base+"/v1/tests/")); s.Pings != 3 || s.LatencyMs != 10 {
+		t.Errorf("pings %d, latency %v ms, want 3 and 10", s.Pings, s.LatencyMs)
+	}
+
+	// Only the first ten pings count, even before the download.
+	test = newTest(t, base, device)
+	for range 12 {
+		clock.advance(10 * time.Millisecond)
+		call(t, "GET", test+"/ping", "")
+	}
+	if s := store.Claim(strings.TrimPrefix(test, base+"/v1/tests/")); s.Pings != 10 {
+		t.Errorf("pings %d, want 10", s.Pings)
+	}
+}

@@ -23,6 +23,7 @@ import (
 const (
 	sessionLife = 10 * time.Minute
 	pingsAsked  = 5
+	maxPings    = 10
 	maxBody     = 4096
 )
 
@@ -107,7 +108,9 @@ func (st *Store) ping(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	st.mu.Lock()
-	if len(s.pings) == 0 || arrived.After(s.pings[len(s.pings)-1]) {
+	// Pings during or after the download would time the download, not the network.
+	counts := !s.downloaded && len(s.pings) < maxPings
+	if counts && (len(s.pings) == 0 || arrived.After(s.pings[len(s.pings)-1])) {
 		s.pings = append(s.pings, arrived)
 	}
 	st.mu.Unlock()
