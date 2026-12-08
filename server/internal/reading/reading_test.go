@@ -126,3 +126,26 @@ func TestAccuracyWorseThan40mIsRejected(t *testing.T) {
 		checkReasons(t, req, validSession(), tt.want)
 	}
 }
+
+func TestSignalIsOptionalOnAndroidAndForbiddenOnIOS(t *testing.T) {
+	tests := []struct {
+		platform string
+		signal   *int
+		want     []string
+	}{
+		{"android", nil, nil},
+		{"android", new(0), nil},
+		{"android", new(100), nil},
+		{"android", new(101), []string{"bad_signal"}},
+		{"android", new(-1), []string{"bad_signal"}},
+		{"ios", nil, nil},
+		{"ios", new(0), []string{"bad_signal"}},
+		{"ios", new(60), []string{"bad_signal"}},
+	}
+	for _, tt := range tests {
+		req := validRequest()
+		req.Platform = tt.platform
+		req.Signal = tt.signal
+		checkReasons(t, req, validSession(), tt.want)
+	}
+}
