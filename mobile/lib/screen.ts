@@ -1,4 +1,5 @@
-// Takes spots and floors, and gives back the words the screens print and VoiceOver reads.
+// Takes spots and floors, and gives back the words the screens print, what VoiceOver reads
+// and each floor's best speed.
 import type { Spot } from "./api";
 
 export function floorName(floor: number): string {
@@ -28,4 +29,16 @@ export function mbpsText(mbps: number): string {
 
 export function spotSpeech(spot: Spot): string {
   return `${spotPlace(spot)}, ${mbpsText(spot.download_mbps)} megabits per second`;
+}
+
+export function bestByFloor(
+  spots: Spot[],
+  buildingId: number,
+): Map<number, number> {
+  const best = new Map<number, number>();
+  for (const s of spots) {
+    if (s.building_id !== buildingId || s.floor === null) continue;
+    best.set(s.floor, Math.max(best.get(s.floor) ?? 0, s.download_mbps));
+  }
+  return best;
 }

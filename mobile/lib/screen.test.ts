@@ -1,5 +1,6 @@
 import type { Spot } from "./api";
 import {
+  bestByFloor,
   floorMark,
   floorName,
   mbpsText,
@@ -63,5 +64,20 @@ test("speeds under 10 Mbps keep one decimal, faster ones are whole", () => {
 test("VoiceOver hears the place, floor and download speed", () => {
   expect(spotSpeech(snell)).toBe(
     "Snell Library, Floor 2, 312 megabits per second",
+  );
+});
+
+test("each floor of a building keeps its fastest spot's download", () => {
+  const spots = [
+    snell,
+    { ...snell, cell: [13043, 188650] as [number, number], download_mbps: 400 },
+    { ...snell, floor: 3, download_mbps: 50 },
+    { ...snell, building_id: 1, floor: 4, download_mbps: 900 },
+  ];
+  expect(bestByFloor(spots, 24112361)).toEqual(
+    new Map([
+      [2, 400],
+      [3, 50],
+    ]),
   );
 });
