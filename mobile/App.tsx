@@ -1,5 +1,7 @@
 // Takes nothing, and gives back SignalMap: the campus map with its live spots, the selected
 // building's section key, and the sheets that open over it.
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as Crypto from "expo-crypto";
 import * as Location from "expo-location";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
@@ -10,9 +12,11 @@ import { CAMPUS_CENTER, CampusMap } from "./components/CampusMap";
 import { FastestPanel } from "./components/FastestPanel";
 import { SectionKey } from "./components/SectionKey";
 import { SpotSheet } from "./components/SpotSheet";
+import { TestSheet } from "./components/TestSheet";
 import { getSpots, type Spot } from "./lib/api";
 import { spotsNear, type Building, type Point } from "./lib/campus";
 import { API_URL } from "./lib/config";
+import { getDeviceId } from "./lib/device";
 import { applySpot, connectLive } from "./lib/live";
 import { sameSpot } from "./lib/screen";
 import { shape, type, useTheme } from "./theme";
@@ -34,6 +38,11 @@ export default function App() {
   const [selectedBuilding, setSelectedBuilding] = useState<number | null>(null);
   const [selectedSpot, setSelectedSpot] = useState<Spot | null>(null);
   const [spotOpen, setSpotOpen] = useState(false);
+  const [testOpen, setTestOpen] = useState(false);
+  // A new key each time the test sheet opens, so every test starts from a clean sheet.
+  const [testRun, setTestRun] = useState(0);
+  const [testAfterSpot, setTestAfterSpot] = useState(false);
+  const [deviceId, setDeviceId] = useState<string | null>(null);
   const [load, setLoad] = useState<"loading" | "failed" | "loaded">("loading");
   const [now, setNow] = useState(new Date());
 
@@ -55,6 +64,13 @@ export default function App() {
       .catch(() => setLoad("failed"));
   }, [load]);
 
+  useEffect(() => {
+    getDeviceId(AsyncStorage, Crypto.randomUUID)
+      .then(setDeviceId)
+      // Without storage the phone still tests, as a new device until the app restarts.
+      .catch(() => setDeviceId(Crypto.randomUUID()));
+  }, []);
+
   // Ages like "12 min ago" are worked out on the phone, so they need a ticking clock.
   useEffect(() => {
     const tick = setInterval(() => setNow(new Date()), 30_000);
@@ -71,11 +87,14 @@ export default function App() {
 
   // Only an earlier test grants location; the app never asks just for opening.
   useEffect(() => {
-    Location.getForegroundPermissionsAsync().then(async ({ granted }) => {
-      if (!granted) return;
-      const { coords } = await Location.getCurrentPositionAsync({});
-      setHere({ latitude: coords.latitude, longitude: coords.longitude });
-    });
+    Location.getForegroundPermissionsAsync()
+      .then(async ({ granted }) => {
+        if (!granted) return;
+        const { coords } = await Location.getCurrentPositionAsync({});
+        setHere({ latitude: coords.latitude, longitude: coords.longitude });
+      })
+      // No fix leaves the list sorted from the campus center, which the panel says.
+      .catch(() => {});
   }, []);
 
   const all = [...spots.values()];
@@ -84,6 +103,11 @@ export default function App() {
   const currentSpot =
     selectedSpot &&
     (all.find((s) => sameSpot(s, selectedSpot)) ?? selectedSpot);
+
+  function openTest() {
+    setTestRun((n) => n + 1);
+    setTestOpen(true);
+  }
 
   function openSpot(spot: Spot) {
     setSelectedSpot(spot);
@@ -129,7 +153,7 @@ export default function App() {
         fromCampusCenter={here === null}
         now={now}
         height={panelHeight}
-        onTest={() => {}}
+        onTest={openTest}
         onOpenSpot={openSpot}
         onRetry={() => setLoad("loading")}
       />
@@ -138,8 +162,25 @@ export default function App() {
         visible={spotOpen}
         now={now}
         onClose={() => setSpotOpen(false)}
-        onTest={() => setSpotOpen(false)}
-        onDismiss={() => {}}
+        onTest={() => {
+          setTestAfterSpot(true);
+          setSpotOpen(false);
+        }}
+        // iOS shows one sheet at a time, so the test sheet waits for this one to leave.
+        onDismiss={() => {
+          if (!testAfterSpot) return;
+          setTestAfterSpot(false);
+          openTest();
+        }}
+      />
+      <TestSheet
+        key={testRun}
+        visible={testOpen}
+        buildings={buildings}
+        spots={all}
+        deviceId={deviceId}
+        onClose={() => setTestOpen(false)}
+        onLocated={setHere}
       />
       <StatusBar style="auto" />
     </View>
