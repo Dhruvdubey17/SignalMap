@@ -60,7 +60,7 @@ func run() error {
 	tests := speedtest.NewStore(time.Now, downloadBytes, uploadBytes)
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           api.Routes(pool, tests, live.NewHub(), wifi),
+		Handler:           api.Routes(pool, tests, live.NewHub(), wifi, os.Getenv("SIGNALMAP_CLIENT_IP_HEADER")),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 

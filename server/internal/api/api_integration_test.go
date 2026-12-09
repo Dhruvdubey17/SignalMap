@@ -68,7 +68,7 @@ func fixtureServer(t *testing.T) (string, *pgxpool.Pool) {
 	if _, err := store.LoadCampus(ctx, pool, outline, buildings, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(Routes(pool, speedtest.NewStore(time.Now, 100_000, 50_000), live.NewHub(), nil))
+	srv := httptest.NewServer(Routes(pool, speedtest.NewStore(time.Now, 100_000, 50_000), live.NewHub(), nil, ""))
 	t.Cleanup(srv.Close)
 	return srv.URL, pool
 }

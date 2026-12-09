@@ -1,5 +1,6 @@
 // Package api serves SignalMap over HTTP. It takes the database pool, the speed test
-// store, the live hub and the campus Wi-Fi ranges, and gives back every route on one mux.
+// store, the live hub, the campus Wi-Fi ranges and the client address header, and gives back
+// every route on one mux.
 package api
 
 import (
@@ -12,6 +13,7 @@ import (
 	"net/netip"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Dhruvdubey17/SignalMap/server/internal/ingest"
@@ -30,11 +32,14 @@ type handlers struct {
 	tests *speedtest.Store
 	hub   *live.Hub
 	wifi  []netip.Prefix // empty means the campus network check is off
+	// ipHeader names the header a trusted proxy puts the phone's address in. Empty means the
+	// connection's own address, since without a proxy any phone could send that header.
+	ipHeader string
 }
 
 // Routes returns a mux serving every SignalMap route.
-func Routes(pool *pgxpool.Pool, tests *speedtest.Store, hub *live.Hub, wifi []netip.Prefix) *http.ServeMux {
-	h := &handlers{pool: pool, tests: tests, hub: hub, wifi: wifi}
+func Routes(pool *pgxpool.Pool, tests *speedtest.Store, hub *live.Hub, wifi []netip.Prefix, ipHeader string) *http.ServeMux {
+	h := &handlers{pool: pool, tests: tests, hub: hub, wifi: wifi, ipHeader: ipHeader}
 	mux := http.NewServeMux()
 	tests.Register(mux)
 	hub.Register(mux)
@@ -45,6 +50,18 @@ func Routes(pool *pgxpool.Pool, tests *speedtest.Store, hub *live.Hub, wifi []ne
 	return mux
 }
 
+// clientAddr is the phone's address: from the named header when a proxy sets one, otherwise
+// the connection's. One that is missing or doesn't parse gives the zero Addr, which no Wi-Fi
+// range contains.
+func clientAddr(r *http.Request, header string) netip.Addr {
+	if header != "" {
+		addr, _ := netip.ParseAddr(strings.TrimSpace(r.Header.Get(header)))
+		return addr
+	}
+	remote, _ := netip.ParseAddrPort(r.RemoteAddr)
+	return remote.Addr()
+}
+
 // postReading checks a reading against its token's speed test. The token is used up
 // whether the reading is accepted or not.
 func (h *handlers) postReading(w http.ResponseWriter, r *http.Request) {
@@ -52,10 +69,8 @@ func (h *handlers) postReading(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	// An address that doesn't parse gives the zero Addr, which no Wi-Fi range contains.
-	remote, _ := netip.ParseAddrPort(r.RemoteAddr)
 	now := time.Now().UTC()
-	checked, reasons := reading.Check(req, h.tests.Claim(req.Token), remote.Addr(), h.wifi, now)
+	checked, reasons := reading.Check(req, h.tests.Claim(req.Token), clientAddr(r, h.ipHeader), h.wifi, now)
 	if len(reasons) > 0 {
 		reject(w, r, reasons)
 		return

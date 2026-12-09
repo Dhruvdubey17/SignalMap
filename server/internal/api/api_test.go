@@ -23,7 +23,7 @@ func downServer(t *testing.T) string {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	srv := httptest.NewServer(Routes(pool, speedtest.NewStore(time.Now, 1000, 1000), live.NewHub(), nil))
+	srv := httptest.NewServer(Routes(pool, speedtest.NewStore(time.Now, 1000, 1000), live.NewHub(), nil, ""))
 	t.Cleanup(srv.Close)
 	return srv.URL
 }
@@ -93,6 +93,27 @@ func TestOversizedJSONIsRejected(t *testing.T) {
 			if status != http.StatusBadRequest || !strings.Contains(body, `"bad_json"`) {
 				t.Errorf("POST %s with %d bytes = %d %s, want 400 bad_json", path, len(sent), status, body)
 			}
+		}
+	}
+}
+
+func TestTheClientAddressComesFromTheNamedHeaderOnlyWhenOneIsSet(t *testing.T) {
+	for _, c := range []struct {
+		name, header, value, want string
+	}{
+		{"no header named: the connection's address, even if a header is sent", "", "129.10.4.5", "203.0.113.7"},
+		{"header named: its address", "X-Real-IP", "129.10.4.5", "129.10.4.5"},
+		{"header named, spaces around the address", "X-Real-IP", " 129.10.4.5 ", "129.10.4.5"},
+		{"header named but missing: no address", "X-Real-IP", "", "invalid IP"},
+		{"header named but not an address: no address", "X-Real-IP", "campus", "invalid IP"},
+	} {
+		r := httptest.NewRequest("POST", "/v1/readings", nil)
+		r.RemoteAddr = "203.0.113.7:51234"
+		if c.value != "" {
+			r.Header.Set("X-Real-IP", c.value)
+		}
+		if got := clientAddr(r, c.header).String(); got != c.want {
+			t.Errorf("%s: got %s, want %s", c.name, got, c.want)
 		}
 	}
 }

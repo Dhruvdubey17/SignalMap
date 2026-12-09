@@ -87,7 +87,7 @@ func Check(req Request, s *Session, remote netip.Addr, wifi []netip.Prefix, now 
 		reasons = append(reasons, "not_wifi")
 	}
 	reasons = append(reasons, checkSession(s, device, now)...)
-	// shortcut: remote is the connection's address and no X-Forwarded-For is trusted, upgrade when the server sits behind a proxy.
+	// remote comes from the api package: the proxy's client header when one is named, otherwise the connection.
 	inRange := func(p netip.Prefix) bool { return p.Contains(remote.Unmap()) }
 	if len(wifi) > 0 && !slices.ContainsFunc(wifi, inRange) {
 		reasons = append(reasons, "not_campus_network")
