@@ -5,3 +5,6 @@ node_modules/
 mobile/ios/
 mobile/android/
 *.test
+.env
+.env.*
+.neon
