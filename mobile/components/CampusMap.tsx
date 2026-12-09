@@ -79,7 +79,7 @@ export function CampusMap(props: Props) {
               coordinates={ring}
               fillColor={hasSpots ? t.poche : t.emptyFill}
               strokeColor={hasSpots || isSelected ? t.ink : t.emptyStroke}
-              strokeWidth={isSelected ? 2 : StyleSheet.hairlineWidth}
+              strokeWidth={isSelected ? 2 : 1}
               lineDashPattern={hasSpots ? undefined : [4, 3]}
             />
           ));

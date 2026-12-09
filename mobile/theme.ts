@@ -12,7 +12,7 @@ const light = {
   accent: "#2E43E8",
   onAccent: "#FFFFFF",
   poche: "#3A3D44",
-  emptyStroke: "#8A8F99",
+  emptyStroke: "#5A5F69",
   emptyFill: "rgba(58, 61, 68, 0.06)",
   tag: {
     pale: { fill: "#E3E6FC", text: "#16181D" },
@@ -29,7 +29,7 @@ const dark: typeof light = {
   accent: "#6E80FF",
   onAccent: "#0B0D14",
   poche: "#C9CCD2",
-  emptyStroke: "#8A8F99",
+  emptyStroke: "#A3A8B1",
   emptyFill: "rgba(201, 204, 210, 0.06)",
   tag: {
     pale: { fill: "#23284A", text: "#ECEDEF" },
