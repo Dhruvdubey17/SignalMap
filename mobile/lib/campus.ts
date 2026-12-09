@@ -34,6 +34,8 @@ function insideRing(ring: Point[], p: Point): boolean {
   return inside;
 }
 
+// shortcut: the first containing outline wins, where the server picks the smallest; upgrade if
+// a building drawn inside another shows the wrong floors.
 export function buildingAt(buildings: Building[], p: Point): Building | null {
   return (
     buildings.find((b) =>
