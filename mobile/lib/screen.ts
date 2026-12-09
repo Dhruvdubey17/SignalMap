@@ -1,5 +1,5 @@
-// Takes spots and floors, and gives back the words the screens print, what VoiceOver reads
-// and each floor's best speed.
+// Takes spots and floors, and gives back the words the screens print, what VoiceOver reads,
+// each floor's best speed and which tags to draw.
 import type { Spot } from "./api";
 
 export function floorName(floor: number): string {
@@ -41,4 +41,24 @@ export function bestByFloor(
     best.set(s.floor, Math.max(best.get(s.floor) ?? 0, s.download_mbps));
   }
   return best;
+}
+
+// Every floor of a cell shares the cell's center, so their tags would sit on top of each other.
+export function fastestPerCell(spots: Spot[]): Spot[] {
+  const tags = new Map<string, Spot>();
+  for (const s of spots) {
+    const key = `${s.building_id}/${s.cell[0]},${s.cell[1]}`;
+    const shown = tags.get(key);
+    if (!shown || s.download_mbps > shown.download_mbps) tags.set(key, s);
+  }
+  return [...tags.values()];
+}
+
+export function sameSpot(a: Spot, b: Spot): boolean {
+  return (
+    a.building_id === b.building_id &&
+    a.floor === b.floor &&
+    a.cell[0] === b.cell[0] &&
+    a.cell[1] === b.cell[1]
+  );
 }

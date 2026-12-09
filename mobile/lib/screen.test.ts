@@ -2,9 +2,11 @@ import type { Spot } from "./api";
 import {
   bestByFloor,
   floorMark,
+  fastestPerCell,
   floorName,
   mbpsText,
   placeName,
+  sameSpot,
   spotPlace,
   spotSpeech,
 } from "./screen";
@@ -80,4 +82,22 @@ test("each floor of a building keeps its fastest spot's download", () => {
       [3, 50],
     ]),
   );
+});
+
+test("floors stacked in one cell draw one tag, the fastest", () => {
+  const upstairs = { ...snell, floor: 3, download_mbps: 500 };
+  const outdoors = { ...snell, building_id: null, building: null, floor: null };
+  const nextCell = { ...snell, cell: [13043, 188650] as [number, number] };
+  expect(fastestPerCell([snell, upstairs, outdoors, nextCell])).toEqual([
+    upstairs,
+    outdoors,
+    nextCell,
+  ]);
+});
+
+test("a spot is the same spot after a live update when its building, floor and cell match", () => {
+  expect(sameSpot(snell, { ...snell, download_mbps: 1 })).toBe(true);
+  expect(sameSpot(snell, { ...snell, floor: 3 })).toBe(false);
+  expect(sameSpot(snell, { ...snell, cell: [13042, 188651] })).toBe(false);
+  expect(sameSpot(snell, { ...snell, building_id: null })).toBe(false);
 });
