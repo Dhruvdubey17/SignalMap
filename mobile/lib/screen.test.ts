@@ -5,6 +5,7 @@ import {
   fastestPerCell,
   floorName,
   mbpsText,
+  phaseFor,
   placeName,
   sameSpot,
   spotPlace,
@@ -100,4 +101,14 @@ test("a spot is the same spot after a live update when its building, floor and c
   expect(sameSpot(snell, { ...snell, floor: 3 })).toBe(false);
   expect(sameSpot(snell, { ...snell, cell: [13042, 188651] })).toBe(false);
   expect(sameSpot(snell, { ...snell, building_id: null })).toBe(false);
+});
+
+test("each speed test request names the phase the test sheet shows", () => {
+  const test = "https://example.test/v1/tests/abc123";
+  expect(phaseFor("https://example.test/v1/tests")).toBe("latency");
+  expect(phaseFor(`${test}/ping`)).toBe("latency");
+  expect(phaseFor(`${test}/download`)).toBe("download");
+  expect(phaseFor(`${test}/proof`)).toBe("download");
+  expect(phaseFor(`${test}/upload`)).toBe("upload");
+  expect(phaseFor("https://example.test/v1/readings")).toBeNull();
 });
