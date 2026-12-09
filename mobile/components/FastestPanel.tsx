@@ -52,7 +52,7 @@ export function FastestPanel(props: Props) {
             Fastest near you
           </Text>
           {props.fromCampusCenter && (
-            <Text style={soft}>Measured from the campus center</Text>
+            <Text style={soft}>Within 600 m of the campus center</Text>
           )}
         </View>
         <PressableScale
