@@ -1,6 +1,6 @@
-// Gives back the colors and text sizes for the phone's light or dark setting, and the fill
+// Gives back the colors, text styles and shapes for the phone's light or dark setting, and the fill
 // density a room tag gets for its download speed.
-import { useColorScheme } from "react-native";
+import { StyleSheet, useColorScheme } from "react-native";
 
 export type Tier = "pale" | "mid" | "solid";
 
@@ -46,7 +46,7 @@ export function useTheme(): Theme {
 }
 
 // iOS text styles at the default size; Text scales them with Dynamic Type.
-export const type = {
+export const type = StyleSheet.create({
   title: { fontSize: 22, fontWeight: "700" },
   headline: { fontSize: 17, fontWeight: "600" },
   body: { fontSize: 17 },
@@ -54,7 +54,20 @@ export const type = {
   footnote: { fontSize: 13 },
   caption: { fontSize: 11 },
   figure: { fontWeight: "700", fontVariant: ["tabular-nums"] },
-} as const;
+});
+
+export const shape = StyleSheet.create({
+  capsule: {
+    minHeight: 44,
+    paddingHorizontal: 18,
+    borderRadius: 22,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  hairline: { borderWidth: StyleSheet.hairlineWidth },
+});
 
 export function speedTier(mbps: number): Tier {
   if (mbps < 25) return "pale";
