@@ -1,0 +1,67 @@
+import type { Spot } from "./api";
+import {
+  floorMark,
+  floorName,
+  mbpsText,
+  placeName,
+  spotPlace,
+  spotSpeech,
+} from "./screen";
+
+const snell: Spot = {
+  building_id: 24112361,
+  building: "Snell Library",
+  floor: 2,
+  cell: [13042, 188650],
+  lat: 42.33842,
+  lon: -71.08803,
+  download_mbps: 312.4,
+  upload_mbps: 188,
+  latency_ms: 9.1,
+  signal: null,
+  readings: 14,
+  devices: 6,
+  last_seen: "2026-12-08T14:02:11Z",
+};
+
+test("floors read as US floors, with basements below the ground floor", () => {
+  expect(floorName(1)).toBe("Floor 1");
+  expect(floorName(12)).toBe("Floor 12");
+  expect(floorName(-1)).toBe("Basement");
+  expect(floorName(-2)).toBe("Basement 2");
+});
+
+test("the section key marks basements B1 and B2", () => {
+  expect(floorMark(3)).toBe("3");
+  expect(floorMark(-1)).toBe("B1");
+  expect(floorMark(-2)).toBe("B2");
+});
+
+test("a spot outside every building is outdoors, and an unnamed building says so", () => {
+  expect(placeName(snell)).toBe("Snell Library");
+  expect(placeName({ ...snell, building: null })).toBe("Unnamed building");
+  expect(
+    placeName({ ...snell, building_id: null, building: null, floor: null }),
+  ).toBe("Outdoors");
+});
+
+test("a spot's place names the floor only when it has one", () => {
+  expect(spotPlace(snell)).toBe("Snell Library, Floor 2");
+  expect(
+    spotPlace({ ...snell, building_id: null, building: null, floor: null }),
+  ).toBe("Outdoors");
+});
+
+test("speeds under 10 Mbps keep one decimal, faster ones are whole", () => {
+  expect(mbpsText(4.56)).toBe("4.6");
+  expect(mbpsText(9.94)).toBe("9.9");
+  expect(mbpsText(9.96)).toBe("10");
+  expect(mbpsText(10)).toBe("10");
+  expect(mbpsText(312.4)).toBe("312");
+});
+
+test("VoiceOver hears the place, floor and download speed", () => {
+  expect(spotSpeech(snell)).toBe(
+    "Snell Library, Floor 2, 312 megabits per second",
+  );
+});
