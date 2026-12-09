@@ -1,6 +1,8 @@
 // Takes spots, floors and speed test requests, and gives back the words the screens print,
-// what VoiceOver reads, each floor's best speed, which tags to draw and the test phase.
+// what VoiceOver reads, each floor's best spot, the floors the map's key lists, which tags to
+// draw and the test phase.
 import type { Spot } from "./api";
+import { floorsFor } from "./campus";
 
 export function floorName(floor: number): string {
   if (floor === -1) return "Basement";
@@ -34,13 +36,23 @@ export function spotSpeech(spot: Spot): string {
 export function bestByFloor(
   spots: Spot[],
   buildingId: number,
-): Map<number, number> {
-  const best = new Map<number, number>();
+): Map<number, Spot> {
+  const best = new Map<number, Spot>();
   for (const s of spots) {
     if (s.building_id !== buildingId || s.floor === null) continue;
-    best.set(s.floor, Math.max(best.get(s.floor) ?? 0, s.download_mbps));
+    const shown = best.get(s.floor);
+    if (!shown || s.download_mbps > shown.download_mbps) best.set(s.floor, s);
   }
   return best;
+}
+
+// OpenStreetMap has no floor count for many buildings, and the map shouldn't invent floors.
+export function mapKeyFloors(
+  levels: number | null,
+  best: Map<number, Spot>,
+): number[] {
+  if (levels !== null) return floorsFor(levels);
+  return [...best.keys()].sort((a, b) => b - a);
 }
 
 // Every floor of a cell shares the cell's center, so their tags would sit on top of each other.

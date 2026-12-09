@@ -4,6 +4,7 @@ import {
   floorMark,
   fastestPerCell,
   floorName,
+  mapKeyFloors,
   mbpsText,
   phaseFor,
   placeName,
@@ -70,19 +71,39 @@ test("VoiceOver hears the place, floor and download speed", () => {
   );
 });
 
-test("each floor of a building keeps its fastest spot's download", () => {
+test("each floor of a building keeps its fastest spot", () => {
+  const faster = {
+    ...snell,
+    cell: [13043, 188650] as [number, number],
+    download_mbps: 400,
+  };
+  const upstairs = { ...snell, floor: 3, download_mbps: 50 };
   const spots = [
     snell,
-    { ...snell, cell: [13043, 188650] as [number, number], download_mbps: 400 },
-    { ...snell, floor: 3, download_mbps: 50 },
+    faster,
+    upstairs,
     { ...snell, building_id: 1, floor: 4, download_mbps: 900 },
   ];
   expect(bestByFloor(spots, 24112361)).toEqual(
     new Map([
-      [2, 400],
-      [3, 50],
+      [2, faster],
+      [3, upstairs],
     ]),
   );
+});
+
+test("the map's key lists every floor when the building's floor count is known", () => {
+  expect(mapKeyFloors(3, new Map())).toEqual([3, 2, 1, -1]);
+});
+
+test("the map's key lists only tested floors, top first, when the floor count is unknown", () => {
+  const best = new Map([
+    [-1, snell],
+    [4, snell],
+    [2, snell],
+  ]);
+  expect(mapKeyFloors(null, best)).toEqual([4, 2, -1]);
+  expect(mapKeyFloors(null, new Map())).toEqual([]);
 });
 
 test("floors stacked in one cell draw one tag, the fastest", () => {

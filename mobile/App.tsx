@@ -143,7 +143,7 @@ export default function App() {
           >
             {building.name ?? "Unnamed building"}
           </Text>
-          <SectionKey building={building} spots={all} />
+          <SectionKey building={building} spots={all} onOpenSpot={openSpot} />
         </SafeAreaView>
       )}
       <FastestPanel
