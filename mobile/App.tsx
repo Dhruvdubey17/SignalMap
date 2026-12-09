@@ -9,6 +9,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { CAMPUS_CENTER, CampusMap } from "./components/CampusMap";
 import { FastestPanel } from "./components/FastestPanel";
 import { SectionKey } from "./components/SectionKey";
+import { SpotSheet } from "./components/SpotSheet";
 import { getSpots, type Spot } from "./lib/api";
 import { spotsNear, type Building, type Point } from "./lib/campus";
 import { API_URL } from "./lib/config";
@@ -32,6 +33,7 @@ export default function App() {
   const [here, setHere] = useState<Point | null>(null);
   const [selectedBuilding, setSelectedBuilding] = useState<number | null>(null);
   const [selectedSpot, setSelectedSpot] = useState<Spot | null>(null);
+  const [spotOpen, setSpotOpen] = useState(false);
   const [load, setLoad] = useState<"loading" | "failed" | "loaded">("loading");
   const [now, setNow] = useState(new Date());
 
@@ -86,6 +88,7 @@ export default function App() {
   function openSpot(spot: Spot) {
     setSelectedSpot(spot);
     setSelectedBuilding(spot.building_id);
+    setSpotOpen(true);
   }
 
   return (
@@ -94,7 +97,7 @@ export default function App() {
         buildings={buildings}
         spots={all}
         selectedBuilding={selectedBuilding}
-        selectedSpot={currentSpot}
+        selectedSpot={spotOpen ? currentSpot : null}
         located={here !== null}
         bottomInset={panelHeight}
         onSelectBuilding={setSelectedBuilding}
@@ -129,6 +132,14 @@ export default function App() {
         onTest={() => {}}
         onOpenSpot={openSpot}
         onRetry={() => setLoad("loading")}
+      />
+      <SpotSheet
+        spot={currentSpot}
+        visible={spotOpen}
+        now={now}
+        onClose={() => setSpotOpen(false)}
+        onTest={() => setSpotOpen(false)}
+        onDismiss={() => {}}
       />
       <StatusBar style="auto" />
     </View>
