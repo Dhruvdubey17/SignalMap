@@ -6,10 +6,11 @@ import { useEffect, useState } from "react";
 import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { CampusMap } from "./components/CampusMap";
+import { CAMPUS_CENTER, CampusMap } from "./components/CampusMap";
+import { FastestPanel } from "./components/FastestPanel";
 import { SectionKey } from "./components/SectionKey";
 import { getSpots, type Spot } from "./lib/api";
-import type { Building, Point } from "./lib/campus";
+import { spotsNear, type Building, type Point } from "./lib/campus";
 import { API_URL } from "./lib/config";
 import { applySpot, connectLive } from "./lib/live";
 import { sameSpot } from "./lib/screen";
@@ -31,19 +32,31 @@ export default function App() {
   const [here, setHere] = useState<Point | null>(null);
   const [selectedBuilding, setSelectedBuilding] = useState<number | null>(null);
   const [selectedSpot, setSelectedSpot] = useState<Spot | null>(null);
+  const [load, setLoad] = useState<"loading" | "failed" | "loaded">("loading");
+  const [now, setNow] = useState(new Date());
 
   useEffect(() => {
+    if (load !== "loading") return;
     Promise.all([
       getBuildings(),
       getSpots(fetch, API_URL, { min_devices: 1, limit: 200 }),
-    ]).then(([loadedBuildings, loadedSpots]) => {
-      setBuildings(loadedBuildings);
-      // Spots the socket delivered while this loaded are newer, so they win.
-      setSpots(
-        (live) =>
-          new Map([...loadedSpots.reduce(applySpot, new Map()), ...live]),
-      );
-    });
+    ])
+      .then(([loadedBuildings, loadedSpots]) => {
+        setBuildings(loadedBuildings);
+        // Spots the socket delivered while this loaded are newer, so they win.
+        setSpots(
+          (live) =>
+            new Map([...loadedSpots.reduce(applySpot, new Map()), ...live]),
+        );
+        setLoad("loaded");
+      })
+      .catch(() => setLoad("failed"));
+  }, [load]);
+
+  // Ages like "12 min ago" are worked out on the phone, so they need a ticking clock.
+  useEffect(() => {
+    const tick = setInterval(() => setNow(new Date()), 30_000);
+    return () => clearInterval(tick);
   }, []);
 
   useEffect(
@@ -65,9 +78,15 @@ export default function App() {
 
   const all = [...spots.values()];
   const building = buildings.find((b) => b.id === selectedBuilding) ?? null;
+  const near = spotsNear(all, here ?? CAMPUS_CENTER, 600);
   const currentSpot =
     selectedSpot &&
     (all.find((s) => sameSpot(s, selectedSpot)) ?? selectedSpot);
+
+  function openSpot(spot: Spot) {
+    setSelectedSpot(spot);
+    setSelectedBuilding(spot.building_id);
+  }
 
   return (
     <View style={[styles.screen, { backgroundColor: t.paper }]}>
@@ -79,12 +98,12 @@ export default function App() {
         located={here !== null}
         bottomInset={panelHeight}
         onSelectBuilding={setSelectedBuilding}
-        onOpenSpot={setSelectedSpot}
+        onOpenSpot={openSpot}
       />
       {building && (
         <SafeAreaView
           edges={["top"]}
-          style={[styles.key, { maxHeight: height - panelHeight - 12 }]}
+          style={[styles.key, { maxHeight: height - panelHeight - 24 }]}
         >
           <Text
             style={[
@@ -100,6 +119,17 @@ export default function App() {
           <SectionKey building={building} spots={all} />
         </SafeAreaView>
       )}
+      <FastestPanel
+        near={near}
+        anyOnCampus={all.length > 0}
+        state={load}
+        fromCampusCenter={here === null}
+        now={now}
+        height={panelHeight}
+        onTest={() => {}}
+        onOpenSpot={openSpot}
+        onRetry={() => setLoad("loading")}
+      />
       <StatusBar style="auto" />
     </View>
   );
