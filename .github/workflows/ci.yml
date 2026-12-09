@@ -28,7 +28,8 @@ jobs:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-go@v7.1.0
         with:
-          go-version-file: server/go.mod
+          # The Go on the dev Mac. golangci-lint 2.13.2 can't read packages built by Go 1.27.4.
+          go-version: "1.27.1"
           cache-dependency-path: server/go.sum
       - name: gofmt
         run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
