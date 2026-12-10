@@ -56,7 +56,7 @@ func Save(ctx context.Context, pool *pgxpool.Pool, r reading.Reading, now time.T
 	if retry > 0 {
 		return Result{RetryAfter: retry}, nil
 	}
-	p, err := locate(ctx, tx, r.Lon, r.Lat)
+	p, err := locate(ctx, tx, r.Lon, r.Lat, reach(r))
 	if err != nil {
 		return Result{}, err
 	}
@@ -199,19 +199,31 @@ func checkTravel(ctx context.Context, tx pgx.Tx, r reading.Reading, now time.Tim
 	return nil, nil
 }
 
-// locate finds whether a point is on campus, the smallest building it is in, and its cell.
+// reach is how far outside an outline a fix may land and still count as inside: indoor GPS
+// drifts past walls, and a phone that sent a floor says it's indoors. The phone uses the same rule.
+func reach(r reading.Reading) float64 {
+	if r.Floor == nil {
+		return 0
+	}
+	return min(r.AccuracyM, 30)
+}
+
+// locate finds whether a point is on campus, the building it is in or nearest within reach
+// meters (the smallest when several contain it), and its cell, moved onto that building.
 // EPSG:32619 is UTM zone 19N, which covers Boston, so the cells are 25 m squares.
-func locate(ctx context.Context, tx pgx.Tx, lon, lat float64) (place, error) {
+func locate(ctx context.Context, tx pgx.Tx, lon, lat, reach float64) (place, error) {
 	var p place
 	err := tx.QueryRow(ctx, `
-		WITH p AS (SELECT ST_SetSRID(ST_MakePoint($1, $2), 4326) AS g)
-		SELECT ST_Within(p.g, c.outline), b.id, b.levels,
-		       floor(ST_X(ST_Transform(p.g, 32619)) / 25)::int,
-		       floor(ST_Y(ST_Transform(p.g, 32619)) / 25)::int
-		FROM p CROSS JOIN campus c
-		LEFT JOIN buildings b ON ST_Contains(b.outline, p.g)
-		ORDER BY ST_Area(b.outline) NULLS LAST, b.id -- equal outlines: the relation (negative id) wins
-		LIMIT 1`, lon, lat).Scan(&p.OnCampus, &p.BuildingID, &p.Levels, &p.CellX, &p.CellY)
+		WITH p AS (SELECT ST_SetSRID(ST_MakePoint($1, $2), 4326) AS g),
+		     m AS (SELECT g, ST_Transform(g, 32619) AS u FROM p)
+		SELECT ST_Within(m.g, c.outline), b.id, b.levels,
+		       floor(ST_X(COALESCE(ST_ClosestPoint(ST_Transform(b.outline, 32619), m.u), m.u)) / 25)::int,
+		       floor(ST_Y(COALESCE(ST_ClosestPoint(ST_Transform(b.outline, 32619), m.u), m.u)) / 25)::int
+		FROM m CROSS JOIN campus c
+		LEFT JOIN buildings b ON ST_DWithin(ST_Transform(b.outline, 32619), m.u, $3)
+		ORDER BY ST_Distance(ST_Transform(b.outline, 32619), m.u) NULLS LAST,
+		         ST_Area(b.outline), b.id -- equal outlines: the relation (negative id) wins
+		LIMIT 1`, lon, lat, reach).Scan(&p.OnCampus, &p.BuildingID, &p.Levels, &p.CellX, &p.CellY)
 	if err != nil {
 		return place{}, fmt.Errorf("locate reading (is the campus loaded?): %w", err)
 	}

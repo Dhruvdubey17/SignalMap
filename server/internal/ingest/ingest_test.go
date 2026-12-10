@@ -130,6 +130,43 @@ func TestAReadingOutsideBuildingsBecomesAnOutdoorSpot(t *testing.T) {
 	}
 }
 
+// North Hall's east wall runs along longitude -71.0880; 0.0001 degrees there is about 8.2 m.
+func TestAFixJustOutsideABuildingLandsInItOnlyWithinItsAccuracyAndAFloor(t *testing.T) {
+	tests := []struct {
+		name      string
+		lon       float64
+		accuracyM float64
+		floor     *int
+		indoors   bool
+	}{
+		{"12 m out, 15 m accuracy, a floor", -71.08785, 15, floor(2), true},
+		{"12 m out, 5 m accuracy", -71.08785, 5, floor(2), false},
+		{"12 m out, no floor", -71.08785, 15, nil, false},
+		{"40 m out, past the 30 m cap", -71.08751, 40, floor(2), false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			pool := fixtureCampus(t)
+			r := honest(tc.lon, northHallLat, tc.floor)
+			r.AccuracyM = tc.accuracyM
+			result, err := Save(context.Background(), pool, r, start)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if result.Reasons != nil {
+				t.Fatalf("rejected: %v", result.Reasons)
+			}
+			building, gotFloor, _ := stored(t, pool, result.ReadingID)
+			if tc.indoors && (building == nil || *building != 101 || gotFloor == nil || *gotFloor != 2) {
+				t.Errorf("building, floor = %v, %v, want North Hall floor 2", building, gotFloor)
+			}
+			if !tc.indoors && (building != nil || gotFloor != nil) {
+				t.Errorf("building, floor = %v, %v, want both null outdoors", building, gotFloor)
+			}
+		})
+	}
+}
+
 func TestAnOffCampusReadingIsRejected(t *testing.T) {
 	pool := fixtureCampus(t)
 	result, err := Save(context.Background(), pool, honest(-71.0800, 42.3400, nil), start)
