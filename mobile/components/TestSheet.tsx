@@ -20,7 +20,7 @@ import Animated, { useReducedMotion } from "react-native-reanimated";
 
 import { postReading, type AcceptedReading, type Spot } from "../lib/api";
 import {
-  buildingAt,
+  buildingNear,
   rejectionText,
   type Building,
   type Point,
@@ -85,7 +85,7 @@ export function TestSheet(props: Props) {
         accuracy: Location.Accuracy.High,
       });
       const point = { latitude: coords.latitude, longitude: coords.longitude };
-      const found = buildingAt(buildings, point);
+      const found = buildingNear(buildings, point, coords.accuracy ?? 0);
       props.onLocated(point);
       setCoords(coords);
       if (found?.id !== building?.id) setFloor(null);

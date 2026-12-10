@@ -1,5 +1,6 @@
 import {
   buildingAt,
+  buildingNear,
   floorsFor,
   outlineRings,
   rejectionText,
@@ -64,6 +65,23 @@ test("a point outside every outline finds no building", () => {
   expect(
     buildingAt([square], { latitude: 42.34, longitude: -71.0885 }),
   ).toBeNull();
+});
+
+// The square's east wall runs along longitude -71.088; 0.0001 degrees there is about 8.2 m.
+test("a fix just outside a building lands in it when the wall is within the fix's accuracy", () => {
+  const justOut = { latitude: 42.3385, longitude: -71.08785 };
+  expect(buildingNear([square], justOut, 15)?.name).toBe("Snell Library");
+  expect(buildingNear([square], justOut, 5)).toBeNull();
+});
+
+test("a fix never reaches a building more than 30 m away, however rough it is", () => {
+  const fortyOut = { latitude: 42.3385, longitude: -71.08751 };
+  expect(buildingNear([square], fortyOut, 40)).toBeNull();
+});
+
+test("a fix inside a building finds it with any accuracy", () => {
+  const inside = { latitude: 42.3385, longitude: -71.0885 };
+  expect(buildingNear([square], inside, 0)?.name).toBe("Snell Library");
 });
 
 test("floors run from the top floor down to the basement", () => {

@@ -1,5 +1,5 @@
 // Takes building outlines and spots from the server, and gives back what the map needs:
-// outline rings, the building under a point, its floor list, nearby spots and rejection text.
+// outline rings, the building under or next to a point, its floor list, nearby spots and rejection text.
 import type { Spot } from "./api";
 
 export type Building = {
@@ -42,6 +42,50 @@ export function buildingAt(buildings: Building[], p: Point): Building | null {
       outlineRings(b.outline).some((ring) => insideRing(ring, p)),
     ) ?? null
   );
+}
+
+// Indoor GPS drifts past walls, so a fix within its accuracy of a wall (at most 30 m) counts as
+// inside the nearest building. The server applies the same rule once the phone sends a floor.
+export function buildingNear(
+  buildings: Building[],
+  p: Point,
+  accuracyM: number,
+): Building | null {
+  const inside = buildingAt(buildings, p);
+  if (inside) return inside;
+  let nearest: Building | null = null;
+  let best = Math.min(accuracyM, 30);
+  for (const b of buildings) {
+    for (const ring of outlineRings(b.outline)) {
+      const meters = metersToRing(ring, p);
+      if (meters <= best) [nearest, best] = [b, meters];
+    }
+  }
+  return nearest;
+}
+
+// A flat projection around p is close enough over the few dozen meters that matter here.
+function metersToRing(ring: Point[], p: Point): number {
+  const rad = Math.PI / 180;
+  const xy = (q: Point) => [
+    (q.longitude - p.longitude) *
+      rad *
+      EARTH_RADIUS_M *
+      Math.cos(p.latitude * rad),
+    (q.latitude - p.latitude) * rad * EARTH_RADIUS_M,
+  ];
+  let closest = Infinity;
+  for (let i = 1; i < ring.length; i++) {
+    const [ax, ay] = xy(ring[i - 1]);
+    const [bx, by] = xy(ring[i]);
+    const [dx, dy] = [bx - ax, by - ay];
+    const t = Math.max(
+      0,
+      Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1)),
+    );
+    closest = Math.min(closest, Math.hypot(ax + t * dx, ay + t * dy));
+  }
+  return closest;
 }
 
 // US numbering: 1 is the ground floor and -1 the basement. Unknown levels offer 8 floors.
