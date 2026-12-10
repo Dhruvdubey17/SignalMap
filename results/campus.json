@@ -1,0 +1,31 @@
+{
+    "spots": 9,
+    "source": "real phones on Northeastern campus Wi-Fi",
+    "devices": 1,
+    "readings": 10,
+    "buildings": 5,
+    "platforms": {
+        "ios": 10
+    },
+    "latency_ms": {
+        "max": 101.2,
+        "min": 22.4,
+        "median": 25.0
+    },
+    "upload_mbps": {
+        "max": 262.7,
+        "min": 83.0,
+        "median": 226.7
+    },
+    "last_reading": "2026-12-10T01:40:55.274+00:00",
+    "download_mbps": {
+        "max": 288.9,
+        "min": 27.4,
+        "median": 154.9
+    },
+    "first_reading": "2026-12-09T21:30:11.017+00:00",
+    "building_floors": 6,
+    "indoor_readings": 6,
+    "flagged_outliers": 0,
+    "outdoor_readings": 4
+}

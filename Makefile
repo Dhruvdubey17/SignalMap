@@ -2,7 +2,7 @@ DATABASE_URL ?= postgres://postgres:signalmap@localhost:5433/signalmap?sslmode=d
 TEST_DATABASE_URL ?= postgres://postgres:signalmap@localhost:5433/signalmap_test?sslmode=disable
 export GOTOOLCHAIN := local
 
-.PHONY: db campus neon-campus server simulate check test-integration
+.PHONY: db campus neon-campus campus-results server simulate check test-integration
 
 # The init scripts run on a socket-only server first, so db waits for TCP.
 db:
@@ -17,6 +17,10 @@ campus:
 # Loads the saved campus files into the Neon database in .env.local, over the direct (unpooled) connection.
 neon-campus:
 	set -a && . ./.env.local && cd server && SIGNALMAP_DATABASE_URL="$$DATABASE_URL_UNPOOLED" go run ./cmd/campus
+
+# Summarizes the real readings in the Neon database into results/campus.json.
+campus-results:
+	set -a && . ./.env.local && psql "$$DATABASE_URL_UNPOOLED" -Atf results/campus.sql > results/campus.json
 
 server:
 	cd server && SIGNALMAP_DATABASE_URL='$(DATABASE_URL)' go run ./cmd/server
